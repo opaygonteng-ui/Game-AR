@@ -1,993 +1,1487 @@
 <!DOCTYPE html>
 <html lang="id">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>AR Tactical Handgun Pro - Landscape</title>
-    <style>
-        * {
-            box-sizing: border-box;
-            user-select: none;
-            -webkit-user-select: none;
-        }
-        body, html {
-            margin: 0;
-            padding: 0;
-            width: 100%;
-            height: 100%;
-            overflow: hidden;
-            background-color: #000;
-            font-family: 'Segoe UI', Roboto, sans-serif;
-        }
-        /* Kamera Asli */
-        #camera-feed {
-            position: fixed;
-            top: 0;
-            left: 0;
-            width: 100vw;
-            height: 100vh;
-            object-fit: cover;
-            z-index: 1;
-        }
-        /* Canvas 3D Transparan */
-        #webgl-canvas {
-            position: fixed;
-            top: 0;
-            left: 0;
-            width: 100vw;
-            height: 100vh;
-            z-index: 2;
-            pointer-events: none;
-        }
-        /* HUD & Kontrol */
-        #hud {
-            position: fixed;
-            top: 0;
-            left: 0;
-            width: 100%;
-            height: 100%;
-            z-index: 3;
-            pointer-events: none;
-            display: flex;
-            flex-direction: column;
-            justify-content: space-between;
-            padding: 16px 28px;
-        }
-        .top-bar {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            color: #fff;
-            text-shadow: 0 2px 4px rgba(0,0,0,0.8);
-        }
-        .badge {
-            font-size: 11px;
-            letter-spacing: 1.5px;
-            background: rgba(0, 0, 0, 0.5);
-            padding: 5px 10px;
-            border-radius: 4px;
-            border: 1px solid rgba(255,255,255,0.2);
-        }
-        .ammo-counter {
-            font-size: 26px;
-            font-weight: 800;
-            letter-spacing: 2px;
-            background: rgba(15, 23, 42, 0.65);
-            padding: 6px 16px;
-            border-radius: 6px;
-            border-left: 4px solid #f59e0b;
-            backdrop-filter: blur(4px);
-        }
-        .ammo-counter span {
-            font-size: 14px;
-            color: #94a3b8;
-        }
-        /* Crosshair Taktis */
-        .crosshair {
-            position: fixed;
-            top: 50%;
-            left: 50%;
-            width: 28px;
-            height: 28px;
-            transform: translate(-50%, -50%);
-            pointer-events: none;
-            opacity: 0.75;
-        }
-        .crosshair::before, .crosshair::after {
-            content: '';
-            position: absolute;
-            background: rgba(255, 255, 255, 0.9);
-            box-shadow: 0 0 4px #000;
-        }
-        .crosshair::before { top: 13px; left: 0; width: 28px; height: 2px; }
-        .crosshair::after { top: 0; left: 13px; width: 2px; height: 28px; }
-        .crosshair-dot {
-            position: absolute;
-            top: 12px; left: 12px;
-            width: 4px; height: 4px;
-            background: #ef4444;
-            border-radius: 50%;
-        }
-        /* Kontrol Bawah (Disesuaikan untuk Landscape) */
-        .controls {
-            display: flex;
-            justify-content: space-between;
-            align-items: flex-end;
-            width: 100%;
-            padding-bottom: 8px;
-        }
-        .btn {
-            pointer-events: auto;
-            border: none;
-            border-radius: 50%;
-            color: white;
-            font-weight: 700;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            box-shadow: 0 6px 20px rgba(0,0,0,0.6);
-            transition: transform 0.06s ease;
-            cursor: pointer;
-            backdrop-filter: blur(6px);
-        }
-        .btn:active { transform: scale(0.9); }
-        #btn-reload {
-            width: 68px;
-            height: 68px;
-            background: rgba(30, 41, 59, 0.75);
-            border: 2px solid #94a3b8;
-            font-size: 13px;
-            letter-spacing: 0.5px;
-        }
-        #btn-fire {
-            width: 92px;
-            height: 92px;
-            background: rgba(220, 38, 38, 0.85);
-            border: 3px solid #fca5a5;
-            font-size: 17px;
-            letter-spacing: 1px;
-        }
-        /* Layar Mulai */
-        #start-screen {
-            position: fixed;
-            top: 0; left: 0;
-            width: 100vw; height: 100vh;
-            background: radial-gradient(circle at center, #1e293b 0%, #090d16 100%);
-            z-index: 10;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            justify-content: center;
-            color: white;
-            text-align: center;
-            padding: 20px;
-        }
-        #start-screen h1 {
-            margin: 0 0 8px 0;
-            font-size: 24px;
-            color: #f59e0b;
-            letter-spacing: 1px;
-        }
-        #start-screen p {
-            color: #cbd5e1;
-            font-size: 14px;
-            max-width: 420px;
-            line-height: 1.5;
-            margin-bottom: 22px;
-        }
-        #btn-start {
-            padding: 14px 34px;
-            font-size: 15px;
-            font-weight: bold;
-            background: #f59e0b;
-            color: #000;
-            border: none;
-            border-radius: 30px;
-            cursor: pointer;
-            box-shadow: 0 0 25px rgba(245, 158, 11, 0.45);
-        }
-        .status-msg {
-            position: fixed;
-            top: 36%; left: 50%;
-            transform: translate(-50%, -50%);
-            color: #fbbf24;
-            font-weight: 800;
-            font-size: 18px;
-            letter-spacing: 1.5px;
-            text-shadow: 0 2px 8px #000;
-            opacity: 0;
-            transition: opacity 0.2s;
-            pointer-events: none;
-        }
-    </style>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Light Wars AR: M-18 Multiplayer</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-tap-highlight-color: transparent;
+      font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    body, html {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #090e1a;
+      color: #fff;
+      touch-action: none;
+    }
+
+    #cameraFeed {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      z-index: 1;
+      background: radial-gradient(circle at 50% 40%, #1d2b44 0%, #0b1020 100%);
+    }
+
+    #simBg {
+      position: fixed;
+      inset: 0;
+      z-index: 1;
+      background:
+        linear-gradient(rgba(0, 229, 255, 0.08) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(0, 229, 255, 0.08) 1px, transparent 1px),
+        radial-gradient(circle at 50% 35%, #233352 0%, #090d16 75%);
+      background-size: 44px 44px, 44px 44px, cover;
+      display: none;
+    }
+
+    #damageFlash {
+      position: fixed;
+      inset: 0;
+      z-index: 15;
+      pointer-events: none;
+      box-shadow: inset 0 0 90px rgba(255, 40, 60, 0.85);
+      opacity: 0;
+      transition: opacity 0.15s ease-out;
+    }
+
+    #muzzleFlash {
+      position: fixed;
+      bottom: 24%;
+      right: 26%;
+      width: 68px;
+      height: 68px;
+      border-radius: 50%;
+      background: radial-gradient(circle, #fffbe6 0%, #ffbb00 45%, rgba(255, 100, 0, 0) 75%);
+      z-index: 11;
+      pointer-events: none;
+      opacity: 0;
+      transform: translate(50%, 50%) scale(0.8);
+      transition: opacity 0.04s, transform 0.04s;
+    }
+
+    #muzzleFlash.ads {
+      right: 50%;
+      bottom: 42%;
+    }
+
+    #arena {
+      position: fixed;
+      inset: 0;
+      z-index: 5;
+      overflow: hidden;
+    }
+
+    .ar-target {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      pointer-events: none;
+      will-change: left, top;
+    }
+
+    .target-label {
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 1px;
+      background: rgba(0, 0, 0, 0.75);
+      padding: 2px 8px;
+      border-radius: 4px;
+      border: 1px solid rgba(255, 80, 100, 0.8);
+      margin-bottom: 4px;
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
+
+    .target-hp-wrap {
+      width: 62px;
+      height: 5px;
+      background: rgba(0, 0, 0, 0.65);
+      border-radius: 3px;
+      overflow: hidden;
+      margin-bottom: 5px;
+    }
+
+    .target-hp-fill {
+      height: 100%;
+      width: 100%;
+      background: #ff3b5c;
+      transition: width 0.12s;
+    }
+
+    .target-body {
+      width: 72px;
+      height: 72px;
+      border-radius: 50%;
+      border: 2.5px solid #ff3b5c;
+      background: radial-gradient(circle, rgba(255, 59, 92, 0.45) 0%, rgba(255, 59, 92, 0.08) 70%);
+      box-shadow: 0 0 20px rgba(255, 59, 92, 0.8);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+    }
+
+    .target-body::after {
+      content: '';
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: #ff4f6d;
+      box-shadow: 0 0 12px #ff4f6d;
+    }
+
+    .target-body.charging {
+      border-color: #ffcc00;
+      box-shadow: 0 0 28px #ffcc00;
+      animation: pulseWarn 0.25s infinite alternate;
+    }
+
+    @keyframes pulseWarn {
+      from { transform: scale(1); }
+      to { transform: scale(1.12); }
+    }
+
+    #radarStrip {
+      position: fixed;
+      top: 46px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 18;
+      display: flex;
+      gap: 8px;
+      pointer-events: none;
+    }
+
+    .offscreen-hint {
+      font-size: 10px;
+      font-weight: 800;
+      background: rgba(255, 59, 92, 0.24);
+      border: 1px solid #ff3b5c;
+      color: #ffd6de;
+      padding: 2px 9px;
+      border-radius: 99px;
+      letter-spacing: 0.5px;
+      white-space: nowrap;
+    }
+
+    #crosshair {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      z-index: 12;
+      pointer-events: none;
+      width: 44px;
+      height: 44px;
+      transition: width 0.14s, height 0.14s;
+    }
+
+    .ch-ring {
+      position: absolute;
+      inset: 0;
+      border: 2px solid rgba(255, 255, 255, 0.85);
+      border-radius: 50%;
+      box-shadow: 0 0 8px rgba(0, 229, 255, 0.45);
+    }
+
+    .ch-dot {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 5px;
+      height: 5px;
+      background: #ffcf40;
+      border-radius: 50%;
+      transform: translate(-50%, -50%);
+    }
+
+    #crosshair.ads {
+      width: 78px;
+      height: 78px;
+    }
+
+    #crosshair.ads .ch-ring {
+      border-color: #00e5ff;
+    }
+
+    #crosshair.hit .ch-ring {
+      border-color: #ff3b5c !important;
+      transform: scale(1.22);
+    }
+
+    #tracerBeam {
+      position: fixed;
+      width: 3px;
+      height: 0;
+      background: linear-gradient(to top, rgba(255, 210, 80, 0.95), rgba(255, 255, 255, 0));
+      transform-origin: bottom center;
+      z-index: 9;
+      pointer-events: none;
+      opacity: 0;
+    }
+
+    #weapon {
+      position: fixed;
+      bottom: -22px;
+      right: 10px;
+      width: 42vw;
+      max-width: 380px;
+      z-index: 10;
+      pointer-events: none;
+      transform-origin: bottom right;
+      transition: transform 0.08s ease-out, bottom 0.14s ease-out, right 0.14s ease-out;
+      filter: drop-shadow(0 12px 24px rgba(0,0,0,0.75));
+    }
+
+    #weapon.ads {
+      right: 50%;
+      bottom: -16px;
+      transform: translateX(50%) scale(1.08);
+    }
+
+    #weapon.recoil {
+      transform: translateY(14px) rotate(2deg);
+    }
+
+    #weapon.ads.recoil {
+      transform: translateX(50%) translateY(12px) scale(1.08);
+    }
+
+    #hud {
+      position: fixed;
+      inset: 0;
+      z-index: 20;
+      pointer-events: none;
+    }
+
+    .top-bar {
+      position: absolute;
+      top: 10px;
+      left: 16px;
+      right: 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .top-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      pointer-events: auto;
+    }
+
+    .icon-btn {
+      height: 32px;
+      min-width: 34px;
+      padding: 0 10px;
+      border-radius: 16px;
+      border: 1.5px solid rgba(255,255,255,0.75);
+      background: rgba(0,0,0,0.48);
+      color: #fff;
+      font-size: 11px;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+
+    .timer-box {
+      font-size: 13px;
+      font-weight: 700;
+      text-shadow: 0 2px 6px rgba(0,0,0,0.85);
+    }
+
+    #killFeed {
+      position: absolute;
+      top: 10px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(0, 0, 0, 0.68);
+      border: 1px solid rgba(255,255,255,0.28);
+      padding: 4px 14px;
+      border-radius: 4px;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      opacity: 0;
+      transition: opacity 0.25s;
+      white-space: nowrap;
+    }
+
+    .score-box {
+      font-size: 12.5px;
+      font-weight: 800;
+      background: rgba(0,0,0,0.48);
+      padding: 4px 11px;
+      border-radius: 12px;
+      border: 1px solid rgba(255, 207, 64, 0.65);
+      color: #ffe27a;
+      white-space: nowrap;
+    }
+
+    .side-bar {
+      position: absolute;
+      top: 50%;
+      transform: translateY(-50%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .side-bar.left { left: 16px; }
+    .side-bar.right { right: 16px; }
+
+    .bar-label {
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 1px;
+      text-shadow: 0 1px 4px #000;
+    }
+
+    .vertical-track {
+      width: 9px;
+      height: 118px;
+      background: rgba(0, 0, 0, 0.55);
+      border: 1.5px solid rgba(255, 255, 255, 0.75);
+      border-radius: 6px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+    }
+
+    .vertical-fill {
+      width: 100%;
+      height: 100%;
+      transition: height 0.12s ease-out;
+    }
+
+    #hpFill { background: linear-gradient(to top, #e6fff2, #00e676); }
+    #ammoFill { background: linear-gradient(to top, #ff9800, #ffe082); }
+
+    .action-btn {
+      position: absolute;
+      border-radius: 50%;
+      background: rgba(0, 0, 0, 0.38);
+      border: 2px solid rgba(255, 255, 255, 0.85);
+      color: #fff;
+      font-weight: 800;
+      letter-spacing: 0.5px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      pointer-events: auto;
+      cursor: pointer;
+      backdrop-filter: blur(2px);
+      box-shadow: 0 0 14px rgba(0,0,0,0.45);
+    }
+
+    .action-btn:active {
+      background: rgba(255, 207, 64, 0.32);
+      border-color: #ffcf40;
+      transform: scale(0.94);
+    }
+
+    #btnAim {
+      left: 52px;
+      bottom: 24px;
+      width: 66px;
+      height: 66px;
+      font-size: 13px;
+    }
+
+    #btnAim.active {
+      border-color: #00e5ff;
+      background: rgba(0, 229, 255, 0.28);
+      box-shadow: 0 0 16px rgba(0, 229, 255, 0.6);
+    }
+
+    #btnFire {
+      right: 52px;
+      bottom: 22px;
+      width: 78px;
+      height: 78px;
+      font-size: 13.5px;
+      border-width: 2.5px;
+    }
+
+    #btnReload {
+      right: 146px;
+      bottom: 30px;
+      width: 48px;
+      height: 48px;
+      font-size: 20px;
+    }
+
+    .overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 40;
+      background: rgba(6, 10, 22, 0.92);
+      backdrop-filter: blur(6px);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 16px;
+    }
+
+    .overlay h1 {
+      font-size: 26px;
+      font-weight: 900;
+      letter-spacing: 2px;
+      color: #ffcf40;
+      text-shadow: 0 0 18px rgba(255, 207, 64, 0.55);
+      margin-bottom: 6px;
+    }
+
+    .overlay p {
+      max-width: 480px;
+      font-size: 12.5px;
+      color: #cbd5e1;
+      line-height: 1.45;
+      margin-bottom: 12px;
+    }
+
+    .mp-box {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .room-input {
+      width: 140px;
+      padding: 10px 14px;
+      border-radius: 20px;
+      border: 1.5px solid rgba(255, 207, 64, 0.65);
+      background: rgba(15, 23, 42, 0.9);
+      color: #fff;
+      font-size: 13px;
+      font-weight: 700;
+      text-transform: uppercase;
+      text-align: center;
+      outline: none;
+    }
+
+    .btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 8px;
+    }
+
+    .start-btn {
+      padding: 10px 20px;
+      font-size: 12.5px;
+      font-weight: 800;
+      letter-spacing: 0.8px;
+      border: none;
+      border-radius: 24px;
+      background: linear-gradient(90deg, #ff9800, #ffcf40);
+      color: #141004;
+      cursor: pointer;
+      box-shadow: 0 0 18px rgba(255, 193, 7, 0.4);
+    }
+
+    .start-btn.cyan {
+      background: linear-gradient(90deg, #00b0ff, #00e5ff);
+      color: #04101f;
+      box-shadow: 0 0 18px rgba(0, 229, 255, 0.35);
+    }
+
+    .start-btn.secondary {
+      background: transparent;
+      color: #e2e8f0;
+      border: 1.5px solid rgba(255,255,255,0.45);
+      box-shadow: none;
+    }
+
+    .sound-picker {
+      margin-top: 10px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+    }
+
+    #soundStatus, #mpStatus {
+      font-size: 11px;
+      color: #94a3b8;
+    }
+
+    #rotateNotice {
+      position: fixed;
+      inset: 0;
+      z-index: 60;
+      background: rgba(8, 12, 24, 0.96);
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 24px;
+    }
+
+    #rotateNotice h2 {
+      font-size: 20px;
+      color: #ffcf40;
+      margin-bottom: 8px;
+    }
+
+    #rotateNotice p {
+      font-size: 13px;
+      color: #cbd5e1;
+      max-width: 280px;
+    }
+
+    @media (orientation: portrait) {
+      #rotateNotice {
+        display: flex;
+      }
+    }
+  </style>
 </head>
 <body>
 
-    <video id="camera-feed" autoplay playsinline muted></video>
-    <canvas id="webgl-canvas"></canvas>
+  <video id="cameraFeed" autoplay playsinline muted></video>
+  <div id="simBg"></div>
 
-    <div id="hud">
-        <div class="top-bar">
-            <div class="badge">AR TACTICAL • FULLSCREEN LANDSCAPE</div>
-            <div class="ammo-counter" id="ammo-display">15 <span>/ 15</span></div>
-        </div>
+  <div id="arena"></div>
+  <div id="radarStrip"></div>
 
-        <div class="crosshair"><div class="crosshair-dot"></div></div>
-        <div class="status-msg" id="status-msg">RELOADING...</div>
+  <div id="tracerBeam"></div>
+  <div id="muzzleFlash"></div>
+  <div id="damageFlash"></div>
 
-        <div class="controls">
-            <button class="btn" id="btn-reload">RELOAD</button>
-            <button class="btn" id="btn-fire">FIRE</button>
-        </div>
+  <div id="crosshair">
+    <div class="ch-ring"></div>
+    <div class="ch-dot"></div>
+  </div>
+
+  <!-- Senjata Senapan Serbu M-18 First-Person -->
+  <svg id="weapon" viewBox="0 0 420 240" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <linearGradient id="gunMetal" x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stop-color="#3f4a59"/>
+        <stop offset="50%" stop-color="#1e242d"/>
+        <stop offset="100%" stop-color="#0d1117"/>
+      </linearGradient>
+    </defs>
+    <rect x="28" y="132" width="110" height="16" rx="3" fill="#11161d" stroke="#334155" stroke-width="2"/>
+    <rect x="18" y="135" width="14" height="10" rx="2" fill="#272e3a"/>
+    <polygon points="118,124 230,118 230,158 118,154" fill="url(#gunMetal)" stroke="#475569" stroke-width="2"/>
+    <polygon points="224,116 365,112 420,148 420,240 218,240 218,162" fill="url(#gunMetal)" stroke="#475569" stroke-width="2"/>
+    <rect x="226" y="72" width="96" height="44" rx="6" fill="#1b2029" stroke="#64748b" stroke-width="2"/>
+    <rect x="238" y="81" width="72" height="26" rx="3" fill="rgba(0, 229, 255, 0.22)" stroke="#00e5ff" stroke-width="1.5"/>
+    <circle cx="274" cy="94" r="3" fill="#ff3b5c"/>
+    <polygon points="205,160 232,160 220,218 194,215" fill="#141820" stroke="#334155" stroke-width="1.5"/>
+    <polygon points="300,164 358,162 385,240 318,240" fill="#11151c"/>
+  </svg>
+
+  <div id="hud">
+    <div class="top-bar">
+      <div class="top-left">
+        <button class="icon-btn" id="btnPause" title="Pause">II</button>
+        <button class="icon-btn" id="btnCal" title="Kalibrasi Arah">CAL</button>
+        <div class="timer-box" id="timerText">02:00</div>
+      </div>
+      <div id="killFeed">TARGET DOWN</div>
+      <div class="score-box" id="hudStatus">SOLO · SKOR: <span id="scoreText">0</span></div>
     </div>
 
-    <div id="start-screen">
-        <h1>AR TACTICAL PISTOL 9MM</h1>
-        <p>Simulasi akan otomatis masuk ke mode <b>Fullscreen Landscape</b>. Pastikan rotasi layar HP aktif dan izinkan akses kamera serta sensor gerak.</p>
-        <button id="btn-start">MASUK FULLSCREEN & MULAI</button>
+    <div class="side-bar left">
+      <div class="bar-label">HP</div>
+      <div class="vertical-track">
+        <div class="vertical-fill" id="hpFill"></div>
+      </div>
+      <div class="bar-label" id="hpText">100</div>
     </div>
 
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <div class="side-bar right">
+      <div class="bar-label" id="ammoText">30</div>
+      <div class="vertical-track">
+        <div class="vertical-fill" id="ammoFill"></div>
+      </div>
+      <div class="bar-label">M-18</div>
+    </div>
 
-    <script>
-        // --- 1. VARIABEL GLOBAL ---
-        let scene, camera, renderer;
-        let weaponRig, gunGroup, slideGroup, triggerMesh, muzzleFlash, muzzleLight, magazineMesh, shellMesh;
-        let smokeParticles = [];
-        let impactParticles = [];
-        
-        const maxAmmo = 15;
-        let currentAmmo = maxAmmo;
-        let isReloading = false;
+    <button class="action-btn" id="btnAim">AIM</button>
+    <button class="action-btn" id="btnReload" title="Reload">↻</button>
+    <button class="action-btn" id="btnFire">FIRE</button>
+  </div>
 
-        // Fisika Animasi
-        let recoilPosZ = 0, recoilRotX = 0, slidePosZ = 0, triggerRotX = 0;
-        let flashTimer = 0, reloadProgress = 0;
-        let shellVel = null;
+  <!-- Layar Awal -->
+  <div class="overlay" id="startScreen">
+    <h1>LIGHT WARS AR · M-18</h1>
+    <p>Pilih mode <b>Solo</b> atau <b>Multiplayer 2 Pemain</b> (pakai kode room yang sama di HP lawan).</p>
 
-        // Gyroscope
-        let lastBeta = null, lastGamma = null;
-        let swayX = 0, swayY = 0;
+    <div class="mp-box">
+      <input type="text" id="roomInput" class="room-input" maxlength="10" placeholder="KODE ROOM" />
+      <button class="start-btn cyan" type="button" id="joinMpBtn">MASUK MULTIPLAYER (AR)</button>
+    </div>
+    <div id="mpStatus">Multiplayer: Isi kode room lalu tekan Masuk Multiplayer</div>
 
-        let audioCtx;
+    <div class="btn-row" style="margin-top: 10px;">
+      <button class="start-btn" type="button" id="startArBtn">SOLO (KAMERA AR)</button>
+      <button class="start-btn secondary" type="button" id="startSimBtn">SOLO (SIMULASI)</button>
+    </div>
 
-        // --- 2. FULLSCREEN & ORIENTASI LANDSCAPE ---
-        async function enterLandscapeFullscreen() {
-            const elem = document.documentElement;
-            try {
-                if (elem.requestFullscreen) {
-                    await elem.requestFullscreen();
-                } else if (elem.webkitRequestFullscreen) {
-                    await elem.webkitRequestFullscreen();
-                }
-                // Kunci orientasi ke landscape jika didukung browser Android
-                if (screen.orientation && screen.orientation.lock) {
-                    await screen.orientation.lock('landscape').catch(() => {});
-                }
-            } catch (e) {
-                console.log("Fullscreen/Orientation lock dibatasi perangkat:", e);
+    <div class="sound-picker">
+      <input type="file" id="customSoundInput" accept="audio/*" style="display:none;" />
+      <button class="start-btn secondary" type="button" onclick="document.getElementById('customSoundInput').click()">
+        PILIH SUARA TEMBAKAN (.MP3 / .WAV)
+      </button>
+      <div id="soundStatus">Suara aktif: M-18 Bawaan (atau tembakan.mp3 jika satu folder)</div>
+    </div>
+  </div>
+
+  <!-- Layar Game Over -->
+  <div class="overlay" id="endScreen" style="display:none;">
+    <h1 id="endTitle">MISI SELESAI</h1>
+    <p id="endStats">Skor Akhir: 0</p>
+    <button class="start-btn" onclick="location.reload()">MAIN LAGI</button>
+  </div>
+
+  <!-- Peringatan Landscape -->
+  <div id="rotateNotice">
+    <h2>Putar Layar ke Landscape</h2>
+    <p>Game ini dirancang khusus untuk tampilan mendatar (landscape). Putar HP kamu agar bisa bermain dengan nyaman.</p>
+  </div>
+
+  <!-- Firebase Realtime Database (Compat SDK - Ringan & Praktis untuk Single-File) -->
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+
+  <script>
+    // --- Konfigurasi Firebase (Isi apiKey & databaseURL milikmu) ---
+    const firebaseConfig = {
+  apiKey: "AIzaSyAytD6B8A2RD4IYNif58tRa1DZV14ATXQc",
+  databaseURL: "https://light-wars-ar-a4d5e-default-rtdb.asia-southeast1.firebasedatabase.app"
+};
+
+
+    let db = null;
+    let mpEnabled = false;
+    let roomCode = '';
+    const playerId = 'P_' + Math.random().toString(36).slice(2, 7).toUpperCase();
+    let lastProcessedHitId = null;
+
+    function initFirebaseIfConfigured() {
+      if (db) return true;
+      if (!firebaseConfig.apiKey || firebaseConfig.apiKey.startsWith('ISI_') ||
+          !firebaseConfig.databaseURL || firebaseConfig.databaseURL.startsWith('ISI_')) {
+        return false;
+      }
+      if (!firebase.apps.length) {
+        firebase.initializeApp(firebaseConfig);
+      }
+      db = firebase.database();
+      return true;
+    }
+
+    // --- Audio Engine (Web Audio API + Custom MP3/WAV) ---
+    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    let noiseBuffer = null;
+    let customAudioBuffer = null;
+    const soundStatusEl = document.getElementById('soundStatus');
+
+    fetch('tembakan.mp3')
+      .then((res) => {
+        if (!res.ok) throw new Error('not found');
+        return res.arrayBuffer();
+      })
+      .then((buf) => audioCtx.decodeAudioData(buf))
+      .then((decoded) => {
+        if (!customAudioBuffer) {
+          customAudioBuffer = decoded;
+          soundStatusEl.textContent = 'Suara aktif: tembakan.mp3 (otomatis)';
+          soundStatusEl.style.color = '#00e676';
+        }
+      })
+      .catch(() => {});
+
+    document.getElementById('customSoundInput').addEventListener('change', async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      try {
+        const arrayBuffer = await file.arrayBuffer();
+        customAudioBuffer = await audioCtx.decodeAudioData(arrayBuffer);
+        soundStatusEl.textContent = `Suara aktif: ${file.name}`;
+        soundStatusEl.style.color = '#00e676';
+      } catch (err) {
+        soundStatusEl.textContent = 'Gagal membaca file audio. Gunakan format MP3/WAV.';
+        soundStatusEl.style.color = '#ff3b5c';
+      }
+    });
+
+    function createNoiseBuffer() {
+      const sampleRate = audioCtx.sampleRate;
+      const length = sampleRate * 0.25;
+      const buffer = audioCtx.createBuffer(1, length, sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < length; i++) {
+        data[i] = Math.random() * 2 - 1;
+      }
+      return buffer;
+    }
+
+    function playM18Shot() {
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+
+      if (customAudioBuffer) {
+        const src = audioCtx.createBufferSource();
+        src.buffer = customAudioBuffer;
+        const gain = audioCtx.createGain();
+        gain.gain.value = 0.85;
+        src.connect(gain);
+        gain.connect(audioCtx.destination);
+        src.start(0);
+        return;
+      }
+
+      if (!noiseBuffer) noiseBuffer = createNoiseBuffer();
+      const now = audioCtx.currentTime;
+
+      const noise = audioCtx.createBufferSource();
+      noise.buffer = noiseBuffer;
+      const filter = audioCtx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(1600, now);
+      filter.frequency.exponentialRampToValueAtTime(420, now + 0.09);
+      filter.Q.value = 0.8;
+
+      const noiseGain = audioCtx.createGain();
+      noiseGain.gain.setValueAtTime(0.45, now);
+      noiseGain.gain.exponentialRampToValueAtTime(0.01, now + 0.12);
+
+      noise.connect(filter);
+      filter.connect(noiseGain);
+      noiseGain.connect(audioCtx.destination);
+      noise.start(now);
+      noise.stop(now + 0.13);
+
+      const punch = audioCtx.createOscillator();
+      const punchGain = audioCtx.createGain();
+      punch.type = 'triangle';
+      punch.frequency.setValueAtTime(165, now);
+      punch.frequency.exponentialRampToValueAtTime(42, now + 0.075);
+      punchGain.gain.setValueAtTime(0.55, now);
+      punchGain.gain.exponentialRampToValueAtTime(0.01, now + 0.085);
+
+      punch.connect(punchGain);
+      punchGain.connect(audioCtx.destination);
+      punch.start(now);
+      punch.stop(now + 0.09);
+
+      const bolt = audioCtx.createOscillator();
+      const boltGain = audioCtx.createGain();
+      bolt.type = 'square';
+      bolt.frequency.setValueAtTime(2400, now + 0.015);
+      bolt.frequency.exponentialRampToValueAtTime(900, now + 0.035);
+      boltGain.gain.setValueAtTime(0.06, now + 0.015);
+      boltGain.gain.exponentialRampToValueAtTime(0.001, now + 0.04);
+
+      bolt.connect(boltGain);
+      boltGain.connect(audioCtx.destination);
+      bolt.start(now + 0.015);
+      bolt.stop(now + 0.045);
+    }
+
+    function playSound(type) {
+      if (type === 'shoot') {
+        playM18Shot();
+        return;
+      }
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      const now = audioCtx.currentTime;
+
+      if (type === 'hit') {
+        osc.type = 'square';
+        osc.frequency.setValueAtTime(1250, now);
+        osc.frequency.setValueAtTime(1650, now + 0.035);
+        gain.gain.setValueAtTime(0.11, now);
+        gain.gain.exponentialRampToValueAtTime(0.01, now + 0.08);
+        osc.start(now); osc.stop(now + 0.09);
+      } else if (type === 'reload') {
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(260, now);
+        osc.frequency.linearRampToValueAtTime(520, now + 0.14);
+        gain.gain.setValueAtTime(0.14, now);
+        gain.gain.exponentialRampToValueAtTime(0.01, now + 0.22);
+        osc.start(now); osc.stop(now + 0.23);
+      } else if (type === 'damage') {
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(180, now);
+        osc.frequency.linearRampToValueAtTime(80, now + 0.2);
+        gain.gain.setValueAtTime(0.22, now);
+        gain.gain.exponentialRampToValueAtTime(0.01, now + 0.2);
+        osc.start(now); osc.stop(now + 0.2);
+      }
+    }
+
+    // --- Variabel Game ---
+    const MAX_HP = 100;
+    const MAX_AMMO = 30;
+    let hp = MAX_HP;
+    let ammo = MAX_AMMO;
+    let score = 0;
+    let timeLeft = 120;
+    let isAiming = false;
+    let isReloading = false;
+    let isPaused = false;
+    let gameActive = false;
+    let targets = [];
+    let remotePlayers = {}; // { peerId: { el, name, hp, maxHp, yaw, pitch, lastSeen } }
+    let spawnTimer = null;
+    let clockTimer = null;
+    let syncTimer = null;
+    let loopId = null;
+
+    let camYaw = 0;
+    let camPitch = 0;
+    let gyroBaseYaw = null;
+    let gyroBasePitch = null;
+    let dragOffsetYaw = 0;
+    let dragOffsetPitch = 0;
+    let isDragging = false;
+    let lastPointerX = 0;
+    let lastPointerY = 0;
+
+    const callsigns = ['RAVEN', 'VIPER', 'GHOST', 'NOVA', 'PHOENIX', 'SPECTRE', 'ECHO'];
+
+    const videoEl = document.getElementById('cameraFeed');
+    const simBg = document.getElementById('simBg');
+    const arena = document.getElementById('arena');
+    const radarStrip = document.getElementById('radarStrip');
+    const weapon = document.getElementById('weapon');
+    const crosshair = document.getElementById('crosshair');
+    const tracerBeam = document.getElementById('tracerBeam');
+    const muzzleFlash = document.getElementById('muzzleFlash');
+    const damageFlash = document.getElementById('damageFlash');
+    const killFeed = document.getElementById('killFeed');
+    const hudStatus = document.getElementById('hudStatus');
+
+    const hpFill = document.getElementById('hpFill');
+    const hpText = document.getElementById('hpText');
+    const ammoFill = document.getElementById('ammoFill');
+    const ammoText = document.getElementById('ammoText');
+    const scoreText = document.getElementById('scoreText');
+    const timerText = document.getElementById('timerText');
+
+    function normalizeAngle(deg) {
+      return ((deg + 180) % 360 + 360) % 360 - 180;
+    }
+
+    async function tryLockLandscape() {
+      try {
+        if (document.documentElement.requestFullscreen) {
+          await document.documentElement.requestFullscreen();
+        }
+        if (screen.orientation && screen.orientation.lock) {
+          await screen.orientation.lock('landscape');
+        }
+      } catch (e) {}
+    }
+
+    async function enableGyroscope() {
+      if (typeof DeviceOrientationEvent !== 'undefined' &&
+          typeof DeviceOrientationEvent.requestPermission === 'function') {
+        try {
+          const res = await DeviceOrientationEvent.requestPermission();
+          if (res === 'granted') {
+            window.addEventListener('deviceorientation', handleOrientation);
+          }
+        } catch (e) {}
+      } else if ('DeviceOrientationEvent' in window) {
+        window.addEventListener('deviceorientation', handleOrientation);
+      }
+    }
+
+    let rawAlpha = 0;
+    let rawGamma = 0;
+    let rawBeta = 0;
+
+    function handleOrientation(e) {
+      if (e.alpha === null) return;
+      rawAlpha = e.alpha;
+      rawBeta = e.beta ?? 0;
+      rawGamma = e.gamma ?? 0;
+
+      const angle = (screen.orientation && screen.orientation.angle) || window.orientation || 0;
+      let pitchAxis = rawBeta;
+      if (Math.abs(angle) === 90) {
+        pitchAxis = angle === 90 ? -rawGamma : rawGamma;
+      }
+
+      if (gyroBaseYaw === null) {
+        gyroBaseYaw = rawAlpha;
+        gyroBasePitch = pitchAxis;
+      }
+
+      const deltaYaw = normalizeAngle(gyroBaseYaw - rawAlpha);
+      const deltaPitch = Math.max(-35, Math.min(35, pitchAxis - gyroBasePitch));
+
+      camYaw = normalizeAngle(deltaYaw + dragOffsetYaw);
+      camPitch = Math.max(-35, Math.min(35, deltaPitch + dragOffsetPitch));
+    }
+
+    function calibrateDirection() {
+      const angle = (screen.orientation && screen.orientation.angle) || window.orientation || 0;
+      let pitchAxis = rawBeta;
+      if (Math.abs(angle) === 90) {
+        pitchAxis = angle === 90 ? -rawGamma : rawGamma;
+      }
+      gyroBaseYaw = rawAlpha;
+      gyroBasePitch = pitchAxis;
+      dragOffsetYaw = 0;
+      dragOffsetPitch = 0;
+      camYaw = 0;
+      camPitch = 0;
+      showKillFeed('ARAH DIKALIBRASI');
+    }
+
+    // --- Multiplayer Firebase Realtime Database ---
+    function setupMultiplayer(code) {
+      if (!initFirebaseIfConfigured()) {
+        document.getElementById('mpStatus').textContent =
+          'Isi dulu apiKey dan databaseURL Firebase di dalam kode!';
+        document.getElementById('mpStatus').style.color = '#ff3b5c';
+        return false;
+      }
+
+      mpEnabled = true;
+      roomCode = code.toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+      const roomRef = db.ref(`rooms/${roomCode}`);
+      const myRef = roomRef.child(`players/${playerId}`);
+
+      myRef.set({
+        name: playerId,
+        hp: MAX_HP,
+        yaw: 0,
+        pitch: 0,
+        updatedAt: Date.now()
+      });
+      myRef.onDisconnect().remove();
+
+      // Pantau pemain lain di room yang sama
+      roomRef.child('players').on('child_added', (snap) => {
+        if (snap.key === playerId) return;
+        createRemoteTarget(snap.key, snap.val());
+      });
+
+      roomRef.child('players').on('child_changed', (snap) => {
+        if (snap.key === playerId) return;
+        updateRemoteTarget(snap.key, snap.val());
+      });
+
+      roomRef.child('players').on('child_removed', (snap) => {
+        removeRemoteTarget(snap.key);
+      });
+
+      // Pantau serangan yang ditujukan ke perangkat ini
+      roomRef.child('hits').on('child_added', (snap) => {
+        const hit = snap.val();
+        if (!hit || hit.targetId !== playerId || hit.id === lastProcessedHitId) return;
+        lastProcessedHitId = hit.id;
+        takeDamage(hit.damage || 15);
+        snap.ref.remove();
+      });
+
+      // Kirim update sudut pandang & HP secara ringan tiap 100ms
+      syncTimer = setInterval(() => {
+        if (!gameActive || isPaused || !mpEnabled) return;
+        myRef.update({
+          hp,
+          yaw: Number(camYaw.toFixed(1)),
+          pitch: Number(camPitch.toFixed(1)),
+          updatedAt: Date.now()
+        }).catch(() => {});
+      }, 100);
+
+      return true;
+    }
+
+    function createRemoteTarget(peerId, data) {
+      if (remotePlayers[peerId]) return;
+      const el = document.createElement('div');
+      el.className = 'ar-target';
+      el.innerHTML = `
+        <div class="target-label">PLAYER · ${data?.name || peerId}</div>
+        <div class="target-hp-wrap"><div class="target-hp-fill"></div></div>
+        <div class="target-body" style="border-color:#00e5ff; box-shadow:0 0 20px rgba(0,229,255,0.8);"></div>
+      `;
+      arena.appendChild(el);
+
+      remotePlayers[peerId] = {
+        el,
+        name: data?.name || peerId,
+        hp: data?.hp ?? MAX_HP,
+        maxHp: MAX_HP,
+        yaw: data?.yaw ?? 0,
+        pitch: data?.pitch ?? 0,
+        lastSeen: Date.now()
+      };
+      updateRemoteHpBar(remotePlayers[peerId]);
+    }
+
+    function updateRemoteTarget(peerId, data) {
+      if (!data) return;
+      if (!remotePlayers[peerId]) {
+        createRemoteTarget(peerId, data);
+        return;
+      }
+      const rp = remotePlayers[peerId];
+      rp.hp = data.hp ?? rp.hp;
+      // Posisikan lawan di sudut pandang yang berlawanan/sekitar arena agar bisa saling bidik
+      rp.yaw = normalizeAngle((data.yaw ?? 0) + 180);
+      rp.pitch = data.pitch ?? 0;
+      rp.lastSeen = Date.now();
+      updateRemoteHpBar(rp);
+    }
+
+    function updateRemoteHpBar(rp) {
+      const fill = rp.el.querySelector('.target-hp-fill');
+      if (fill) fill.style.width = `${Math.max(0, (rp.hp / rp.maxHp) * 100)}%`;
+    }
+
+    function removeRemoteTarget(peerId) {
+      if (remotePlayers[peerId]) {
+        remotePlayers[peerId].el.remove();
+        delete remotePlayers[peerId];
+      }
+    }
+
+    function sendHitToPeer(peerId, damage) {
+      if (!mpEnabled || !db || !roomCode) return;
+      const hitId = 'H_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+      db.ref(`rooms/${roomCode}/hits/${hitId}`).set({
+        id: hitId,
+        fromId: playerId,
+        targetId: peerId,
+        damage,
+        ts: Date.now()
+      }).catch(() => {});
+    }
+
+    async function startGame(mode) {
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+
+      if (mode === 'mp') {
+        const code = document.getElementById('roomInput').value.trim();
+        if (!code) {
+          document.getElementById('mpStatus').textContent = 'Masukkan kode room dulu (contoh: M18A).';
+          document.getElementById('mpStatus').style.color = '#ff3b5c';
+          return;
+        }
+        const ok = setupMultiplayer(code);
+        if (!ok) return;
+      }
+
+      document.getElementById('startScreen').style.display = 'none';
+      await tryLockLandscape();
+      await enableGyroscope();
+
+      const useCamera = mode === 'ar' || mode === 'mp';
+      if (useCamera && navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: 'environment' },
+            audio: false
+          });
+          videoEl.srcObject = stream;
+          videoEl.style.display = 'block';
+          simBg.style.display = 'none';
+        } catch (err) {
+          alert('Kamera tidak dapat diakses. Beralih ke Mode Simulasi.');
+          videoEl.style.display = 'none';
+          simBg.style.display = 'block';
+        }
+      } else {
+        videoEl.style.display = 'none';
+        simBg.style.display = 'block';
+      }
+
+      gameActive = true;
+      updateHUD();
+
+      if (!mpEnabled) {
+        spawnTarget();
+        spawnTarget();
+        spawnTimer = setInterval(() => {
+          if (!isPaused && gameActive && targets.length < 4) spawnTarget();
+        }, 2400);
+      } else {
+        showKillFeed(`ROOM ${roomCode} AKTIF`);
+      }
+
+      clockTimer = setInterval(() => {
+        if (!isPaused && gameActive) {
+          timeLeft--;
+          const m = String(Math.floor(timeLeft / 60)).padStart(2, '0');
+          const s = String(timeLeft % 60).padStart(2, '0');
+          timerText.textContent = `${m}:${s}`;
+          if (timeLeft <= 0) endGame('WAKTU HABIS');
+        }
+      }, 1000);
+
+      loopId = requestAnimationFrame(gameLoop);
+    }
+
+    document.getElementById('joinMpBtn').addEventListener('click', () => startGame('mp'));
+    document.getElementById('startArBtn').addEventListener('click', () => startGame('ar'));
+    document.getElementById('startSimBtn').addEventListener('click', () => startGame('sim'));
+
+    function spawnTarget() {
+      const name = callsigns[Math.floor(Math.random() * callsigns.length)];
+      const el = document.createElement('div');
+      el.className = 'ar-target';
+      el.innerHTML = `
+        <div class="target-label">${name}</div>
+        <div class="target-hp-wrap"><div class="target-hp-fill"></div></div>
+        <div class="target-body"></div>
+      `;
+      arena.appendChild(el);
+
+      targets.push({
+        el,
+        name,
+        hp: 3,
+        maxHp: 3,
+        yaw: normalizeAngle(camYaw + (Math.random() - 0.5) * 95),
+        pitch: (Math.random() - 0.5) * 20,
+        driftSpeed: (Math.random() - 0.5) * 3.5,
+        attackTimer: 4.5 + Math.random() * 3.0
+      });
+    }
+
+    let lastTime = performance.now();
+    function gameLoop(now) {
+      const dt = Math.min(0.1, (now - lastTime) / 1000);
+      lastTime = now;
+
+      const fovX = isAiming ? 38 : 62;
+      const fovY = isAiming ? 24 : 36;
+
+      if (!isPaused && gameActive) {
+        let hints = [];
+
+        // Target AI (mode Solo)
+        targets.forEach((t) => {
+          t.yaw = normalizeAngle(t.yaw + t.driftSpeed * dt);
+
+          const relYaw = normalizeAngle(t.yaw - camYaw);
+          const relPitch = t.pitch - camPitch;
+
+          const screenX = 50 + (relYaw / (fovX / 2)) * 45;
+          const screenY = 50 - (relPitch / (fovY / 2)) * 42;
+
+          const inFront = Math.abs(relYaw) < 88;
+          const visibleOnScreen = inFront && screenX >= -8 && screenX <= 108 && screenY >= 8 && screenY <= 88;
+
+          if (visibleOnScreen) {
+            t.el.style.display = 'flex';
+            t.el.style.left = `${screenX}%`;
+            t.el.style.top = `${screenY}%`;
+          } else {
+            t.el.style.display = 'none';
+            if (inFront) {
+              const dir = relYaw < 0 ? '◀ KIRI' : 'KANAN ▶';
+              hints.push(`${t.name} ${dir}`);
             }
-        }
-
-        // --- 3. KAMERA & GYROSCOPE ---
-        async function initCamera() {
-            const video = document.getElementById('camera-feed');
-            try {
-                const stream = await navigator.mediaDevices.getUserMedia({
-                    video: { facingMode: { exact: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } },
-                    audio: false
-                });
-                video.srcObject = stream;
-            } catch (err) {
-                try {
-                    const fallback = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
-                    video.srcObject = fallback;
-                } catch (e) {
-                    alert("Gagal mengakses kamera. Pastikan izin diberikan dan dibuka melalui HTTPS.");
-                }
-            }
-        }
-
-        function initGyroscope() {
-            if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
-                DeviceOrientationEvent.requestPermission()
-                    .then(res => { if (res === 'granted') window.addEventListener('deviceorientation', handleOrientation); })
-                    .catch(console.error);
-            } else {
-                window.addEventListener('deviceorientation', handleOrientation);
-            }
-        }
-
-        function handleOrientation(event) {
-            if (event.beta === null || event.gamma === null) return;
-            if (lastBeta !== null && lastGamma !== null) {
-                // Dalam mode landscape, sumbu beta & gamma bertukar peran
-                let isLandscape = window.innerWidth > window.innerHeight;
-                let dX = isLandscape ? (event.beta - lastBeta) : (event.gamma - lastGamma);
-                let dY = isLandscape ? (event.gamma - lastGamma) : (event.beta - lastBeta);
-
-                if (Math.abs(dX) < 30 && Math.abs(dY) < 30) {
-                    swayX = THREE.MathUtils.clamp(swayX - dX * 0.0035, -0.14, 0.14);
-                    swayY = THREE.MathUtils.clamp(swayY - dY * 0.0035, -0.14, 0.14);
-                }
-            }
-            lastBeta = event.beta;
-            lastGamma = event.gamma;
-        }
-
-        // --- 4. AUDIO SINTETIS ---
-        function initAudio() {
-            const AudioContext = window.AudioContext || window.webkitAudioContext;
-            audioCtx = new AudioContext();
-        }
-
-        function playGunshotSound() {
-            if (!audioCtx) return;
-            const now = audioCtx.currentTime;
-
-            // Ledakan Mesiu (White Noise + Bandpass/Lowpass)
-            const bufferSize = audioCtx.sampleRate * 0.4;
-            const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
-            const data = buffer.getChannelData(0);
-            for (let i = 0; i < bufferSize; i++) data[i] = Math.random() * 2 - 1;
-
-            const noise = audioCtx.createBufferSource();
-            noise.buffer = buffer;
-
-            const filter = audioCtx.createBiquadFilter();
-            filter.type = 'lowpass';
-            filter.frequency.setValueAtTime(2400, now);
-            filter.frequency.exponentialRampToValueAtTime(120, now + 0.35);
-
-            const gain = audioCtx.createGain();
-            gain.gain.setValueAtTime(1.1, now);
-            gain.gain.exponentialRampToValueAtTime(0.01, now + 0.38);
-
-            noise.connect(filter);
-            filter.connect(gain);
-            gain.connect(audioCtx.destination);
-            noise.start(now);
-
-            // Dentuman Mekanik & Bass
-            const osc = audioCtx.createOscillator();
-            osc.type = 'triangle';
-            osc.frequency.setValueAtTime(190, now);
-            osc.frequency.exponentialRampToValueAtTime(28, now + 0.14);
-
-            const oscGain = audioCtx.createGain();
-            oscGain.gain.setValueAtTime(1.0, now);
-            oscGain.gain.exponentialRampToValueAtTime(0.01, now + 0.14);
-
-            osc.connect(oscGain);
-            oscGain.connect(audioCtx.destination);
-            osc.start(now);
-            osc.stop(now + 0.14);
-        }
-
-        function playEmptyClickSound() {
-            if (!audioCtx) return;
-            const now = audioCtx.currentTime;
-            const osc = audioCtx.createOscillator();
-            osc.type = 'square';
-            osc.frequency.setValueAtTime(950, now);
-            osc.frequency.exponentialRampToValueAtTime(250, now + 0.035);
-            const gain = audioCtx.createGain();
-            gain.gain.setValueAtTime(0.35, now);
-            gain.gain.exponentialRampToValueAtTime(0.01, now + 0.035);
-            osc.connect(gain);
-            gain.connect(audioCtx.destination);
-            osc.start(now);
-            osc.stop(now + 0.035);
-        }
-
-        function playReloadSound() {
-            if (!audioCtx) return;
-            const now = audioCtx.currentTime;
-            createMetallicClick(now + 0.1, 600, 320);
-            createMetallicClick(now + 0.72, 420, 780);
-            createMetallicClick(now + 1.12, 650, 1050);
-        }
-
-        function createMetallicClick(time, f1, f2) {
-            const osc = audioCtx.createOscillator();
-            osc.type = 'sawtooth';
-            osc.frequency.setValueAtTime(f1, time);
-            osc.frequency.exponentialRampToValueAtTime(f2, time + 0.07);
-            const gain = audioCtx.createGain();
-            gain.gain.setValueAtTime(0.28, time);
-            gain.gain.exponentialRampToValueAtTime(0.01, time + 0.07);
-            osc.connect(gain);
-            gain.connect(audioCtx.destination);
-            osc.start(time);
-            osc.stop(time + 0.07);
-        }
-
-        // --- 5. TEKSTUR PROSEDURAL REALISTIS (CANVAS TEXTURE) ---
-        function createGripTexture() {
-            const canvas = document.createElement('canvas');
-            canvas.width = 128; canvas.height = 128;
-            const ctx = canvas.getContext('2d');
-            ctx.fillStyle = '#18181b';
-            ctx.fillRect(0, 0, 128, 128);
-            // Pola stippling / grip anti-slip
-            for (let y = 0; y < 128; y += 4) {
-                for (let x = 0; x < 128; x += 4) {
-                    ctx.fillStyle = (x + y) % 8 === 0 ? '#27272a' : '#09090b';
-                    ctx.fillRect(x, y, 2, 2);
-                }
-            }
-            const tex = new THREE.CanvasTexture(canvas);
-            tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-            tex.repeat.set(4, 4);
-            return tex;
-        }
-
-        function createSmokeTexture() {
-            const canvas = document.createElement('canvas');
-            canvas.width = 128; canvas.height = 128;
-            const ctx = canvas.getContext('2d');
-            const grad = ctx.createRadialGradient(64, 64, 5, 64, 64, 60);
-            grad.addColorStop(0, 'rgba(235, 240, 245, 0.75)');
-            grad.addColorStop(0.5, 'rgba(180, 190, 200, 0.35)');
-            grad.addColorStop(1, 'rgba(150, 160, 170, 0)');
-            ctx.fillStyle = grad;
-            ctx.fillRect(0, 0, 128, 128);
-            return new THREE.CanvasTexture(canvas);
-        }
-
-        let smokeSpriteTex;
-
-        // --- 6. MEMBANGUN MODEL SENJATA 3D REALISTIS & TANGAN ---
-        function initThreeJS() {
-            const canvas = document.getElementById('webgl-canvas');
-            scene = new THREE.Scene();
-
-            camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.05, 50);
-            camera.position.set(0, 0, 0);
-
-            renderer = new THREE.WebGLRenderer({ canvas: canvas, alpha: true, antialias: true });
-            renderer.setSize(window.innerWidth, window.innerHeight);
-            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-            renderer.toneMapping = THREE.ACESFilmicToneMapping;
-            renderer.toneMappingExposure = 1.15;
-
-            smokeSpriteTex = createSmokeTexture();
-
-            // Pencahayaan Multi-Arah agar lekukan logam terlihat tajam
-            const hemiLight = new THREE.HemisphereLight(0xffffff, 0x334155, 0.9);
-            scene.add(hemiLight);
-
-            const keyLight = new THREE.DirectionalLight(0xffffff, 1.4);
-            keyLight.position.set(2, 4, 2);
-            scene.add(keyLight);
-
-            const rimLight = new THREE.DirectionalLight(0x93c5fd, 0.8);
-            rimLight.position.set(-3, 2, -2);
-            scene.add(rimLight);
-
-            muzzleLight = new THREE.PointLight(0xffaa22, 0, 6);
-            muzzleLight.position.set(0.24, -0.1, -0.8);
-            scene.add(muzzleLight);
-
-            // Grup Utama Tangan & Senjata (Posisi Landscape First-Person)
-            weaponRig = new THREE.Group();
-            weaponRig.position.set(0.25, -0.22, -0.52);
-            scene.add(weaponRig);
-
-            gunGroup = new THREE.Group();
-            weaponRig.add(gunGroup);
-
-            // Material PBR (Physically Based Rendering)
-            const polymerMat = new THREE.MeshStandardMaterial({
-                color: 0x18191c,
-                roughness: 0.65,
-                metalness: 0.15,
-                bumpMap: createGripTexture(),
-                bumpScale: 0.003
-            });
-            const slideSteelMat = new THREE.MeshStandardMaterial({
-                color: 0x2b303a,
-                metalness: 0.88,
-                roughness: 0.22
-            });
-            const chromeBarrelMat = new THREE.MeshStandardMaterial({
-                color: 0xcbd5e1,
-                metalness: 0.95,
-                roughness: 0.12
-            });
-            const brassMat = new THREE.MeshStandardMaterial({
-                color: 0xf59e0b,
-                metalness: 0.9,
-                roughness: 0.2
-            });
-            const gloveMat = new THREE.MeshStandardMaterial({
-                color: 0x1c1917,
-                roughness: 0.85,
-                bumpMap: createGripTexture(),
-                bumpScale: 0.002
-            });
-            const sleeveMat = new THREE.MeshStandardMaterial({
-                color: 0x292524,
-                roughness: 0.9
-            });
-            const skinMat = new THREE.MeshStandardMaterial({
-                color: 0xd69e76,
-                roughness: 0.6
-            });
-
-            // --- A. FRAME BAWAH & PICATINNY RAIL ---
-            const lowerFrame = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.036, 0.27), polymerMat);
-            lowerFrame.position.set(0, 0.022, -0.045);
-            gunGroup.add(lowerFrame);
-
-            // Picatinny Rail di bawah laras depan
-            for (let i = 0; i < 4; i++) {
-                const railSlot = new THREE.Mesh(new THREE.BoxGeometry(0.044, 0.008, 0.012), polymerMat);
-                railSlot.position.set(0, 0.002, -0.11 - (i * 0.022));
-                gunGroup.add(railSlot);
-            }
-
-            // Trigger Guard (Pelindung Pelatuk)
-            const tgBottom = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.007, 0.075), polymerMat);
-            tgBottom.position.set(0, -0.025, -0.025);
-            gunGroup.add(tgBottom);
-
-            const tgFront = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.032, 0.008), polymerMat);
-            tgFront.position.set(0, -0.01, -0.06);
-            tgFront.rotation.x = -0.25;
-            gunGroup.add(tgFront);
-
-            // Pelatuk (Trigger) - bergerak saat ditembakkan
-            triggerMesh = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.024, 0.01), slideSteelMat);
-            triggerMesh.position.set(0, -0.006, -0.018);
-            triggerMesh.rotation.x = 0.3;
-            gunGroup.add(triggerMesh);
-
-            // Grip (Pegangan Pistol dengan sudut ergonomis)
-            const gripMesh = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.155, 0.074), polymerMat);
-            gripMesh.position.set(0, -0.058, 0.045);
-            gripMesh.rotation.x = 0.24;
-            gunGroup.add(gripMesh);
-
-            // Magazin (Bisa turun saat reload)
-            magazineMesh = new THREE.Group();
-            const magBody = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.15, 0.062), slideSteelMat);
-            const magBasePlate = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.016, 0.078), polymerMat);
-            magBasePlate.position.set(0, -0.078, 0.002);
-            magazineMesh.add(magBody, magBasePlate);
-            magazineMesh.position.set(0, -0.064, 0.047);
-            magazineMesh.rotation.x = 0.24;
-            gunGroup.add(magazineMesh);
-
-            // --- B. SLIDE ATAS PISTOL (BERGERAK BLOWBACK) ---
-            slideGroup = new THREE.Group();
-            slideGroup.position.set(0, 0.062, -0.045);
-            gunGroup.add(slideGroup);
-
-            // Badan Utama Slide dengan Bevel (sisi miring atas agar tidak kotak)
-            const slideMain = new THREE.Mesh(new THREE.BoxGeometry(0.052, 0.042, 0.285), slideSteelMat);
-            slideGroup.add(slideMain);
-
-            const slideTopBevel = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.012, 0.285), slideSteelMat);
-            slideTopBevel.position.set(0, 0.024, 0);
-            slideGroup.add(slideTopBevel);
-
-            // Serrations (Alur cengkeraman kokang di belakang & depan slide)
-            for (let i = 0; i < 6; i++) {
-                const grooveRear = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.032, 0.004), polymerMat);
-                grooveRear.position.set(0, 0, 0.09 + (i * 0.008));
-                slideGroup.add(grooveRear);
-
-                if (i < 4) {
-                    const grooveFront = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.032, 0.004), polymerMat);
-                    grooveFront.position.set(0, 0, -0.10 - (i * 0.008));
-                    slideGroup.add(grooveFront);
-                }
-            }
-
-            // Ejection Port (Lubang keluar selongsong peluru di sisi kanan)
-            const ejectionPort = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.022, 0.055), chromeBarrelMat);
-            ejectionPort.position.set(0.018, 0.012, -0.015);
-            slideGroup.add(ejectionPort);
-
-            // Pisir Belakang (Rear Sight dengan 2 titik tritium hijau)
-            const tritiumMat = new THREE.MeshBasicMaterial({ color: 0x4ade80 });
-            const rearSightBase = new THREE.Mesh(new THREE.BoxGeometry(0.038, 0.012, 0.016), polymerMat);
-            rearSightBase.position.set(0, 0.034, 0.128);
-            slideGroup.add(rearSightBase);
-
-            const dotL = new THREE.Mesh(new THREE.SphereGeometry(0.0022, 6, 6), tritiumMat);
-            dotL.position.set(-0.011, 0.036, 0.136);
-            const dotR = new THREE.Mesh(new THREE.SphereGeometry(0.0022, 6, 6), tritiumMat);
-            dotR.position.set(0.011, 0.036, 0.136);
-            slideGroup.add(dotL, dotR);
-
-            // Pisir Depan (Front Sight dengan titik merah/hijau)
-            const frontSightBase = new THREE.Mesh(new THREE.BoxGeometry(0.007, 0.014, 0.018), polymerMat);
-            frontSightBase.position.set(0, 0.034, -0.128);
-            const dotFront = new THREE.Mesh(new THREE.SphereGeometry(0.0025, 6, 6), new THREE.MeshBasicMaterial({ color: 0xf87171 }));
-            dotFront.position.set(0, 0.037, -0.12);
-            slideGroup.add(frontSightBase, dotFront);
-
-            // Laras Dalam (Inner Chrome Barrel & Lubang Moncong)
-            const barrelOuter = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.26, 16), chromeBarrelMat);
-            barrelOuter.rotation.x = Math.PI / 2;
-            barrelOuter.position.set(0, 0.064, -0.062);
-            gunGroup.add(barrelOuter);
-
-            const barrelBore = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, 0.02, 12), new THREE.MeshBasicMaterial({ color: 0x050505 }));
-            barrelBore.rotation.x = Math.PI / 2;
-            barrelBore.position.set(0, 0.064, -0.185);
-            gunGroup.add(barrelBore);
-
-            // Recoil Guide Rod di bawah laras
-            const guideRod = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.007, 0.04, 12), slideSteelMat);
-            guideRod.rotation.x = Math.PI / 2;
-            guideRod.position.set(0, 0.034, -0.175);
-            gunGroup.add(guideRod);
-
-            // Selongsong Peluru Terbang (Brass Shell)
-            shellMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.0045, 0.0045, 0.019, 10), brassMat);
-            shellMesh.visible = false;
-            scene.add(shellMesh);
-
-            // --- C. TANGAN VIRTUAL REALISTIS (SARUNG TANGAN TAKTIS & JARI TERPISAH) ---
-            // Telapak Tangan Kanan
-            const rPalm = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.095, 0.088), gloveMat);
-            rPalm.position.set(0.012, -0.045, 0.05);
-            rPalm.rotation.x = 0.24;
-            gunGroup.add(rPalm);
-
-            // Buku-buku jari pelindung sarung tangan (Knuckle Guard)
-            const knuckle = new THREE.Mesh(new THREE.BoxGeometry(0.064, 0.075, 0.02), slideSteelMat);
-            knuckle.position.set(0.008, -0.052, 0.002);
-            knuckle.rotation.x = 0.24;
-            gunGroup.add(knuckle);
-
-            // Jari Telunjuk Kanan di atas pelatuk
-            const indexFinger = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.009, 0.055, 10), gloveMat);
-            indexFinger.rotation.x = Math.PI / 2;
-            indexFinger.position.set(0.025, -0.008, -0.005);
-            gunGroup.add(indexFinger);
-
-            // 3 Jari Kanan mencengkeram bagian depan grip
-            for (let f = 0; f < 3; f++) {
-                const finger = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, 0.058, 10), gloveMat);
-                finger.rotation.z = Math.PI / 2;
-                finger.position.set(0, -0.038 - (f * 0.022), 0.002 + (f * 0.005));
-                gunGroup.add(finger);
-            }
-
-            // Pergelangan & Lengan Kanan (Baju Taktis Lengan Panjang)
-            const rWrist = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.04, 0.09, 14), skinMat);
-            rWrist.position.set(0.025, -0.085, 0.12);
-            rWrist.rotation.x = 1.1;
-            gunGroup.add(rWrist);
-
-            const rSleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.046, 0.058, 0.42, 16), sleeveMat);
-            rSleeve.position.set(0.075, -0.18, 0.28);
-            rSleeve.rotation.x = 1.15;
-            rSleeve.rotation.z = -0.18;
-            gunGroup.add(rSleeve);
-
-            // Tangan Kiri Menopang dari Samping Kiri
-            const lPalm = new THREE.Mesh(new THREE.BoxGeometry(0.062, 0.088, 0.085), gloveMat);
-            lPalm.position.set(-0.026, -0.052, 0.022);
-            lPalm.rotation.set(0.24, 0.18, -0.12);
-            gunGroup.add(lPalm);
-
-            // Ibu Jari Kiri sejajar dengan slide
-            const lThumb = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.009, 0.06, 10), gloveMat);
-            lThumb.rotation.x = Math.PI / 2;
-            lThumb.position.set(-0.032, 0.015, -0.03);
-            gunGroup.add(lThumb);
-
-            const lSleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.046, 0.058, 0.46, 16), sleeveMat);
-            lSleeve.position.set(-0.18, -0.19, 0.26);
-            lSleeve.rotation.x = 1.15;
-            lSleeve.rotation.z = 0.42;
-            gunGroup.add(lSleeve);
-
-            // --- D. MUZZLE FLASH (KILATAN CAHAYA LARAS) ---
-            const flashGroup = new THREE.Group();
-            flashGroup.position.set(0, 0.064, -0.24);
-            const flashMat = new THREE.MeshBasicMaterial({
-                color: 0xffdd55,
-                transparent: true,
-                opacity: 0.92,
-                side: THREE.DoubleSide,
-                blending: THREE.AdditiveBlending
-            });
-            for (let i = 0; i < 4; i++) {
-                const plane = new THREE.Mesh(new THREE.PlaneGeometry(0.22, 0.055), flashMat);
-                plane.rotation.z = (i * Math.PI) / 4;
-                flashGroup.add(plane);
-            }
-            const coreFlash = new THREE.Mesh(new THREE.SphereGeometry(0.032, 8, 8), new THREE.MeshBasicMaterial({ color: 0xffffff }));
-            flashGroup.add(coreFlash);
-
-            muzzleFlash = flashGroup;
-            muzzleFlash.visible = false;
-            gunGroup.add(muzzleFlash);
-
-            window.addEventListener('resize', onWindowResize);
-        }
-
-        // --- 7. EFEK ASAP LARAS & EFEK ASAP DI TITIK TARGET (TENGAH LAYAR) ---
-        function spawnBarrelSmoke() {
-            for (let i = 0; i < 6; i++) {
-                const mat = new THREE.SpriteMaterial({
-                    map: smokeSpriteTex,
-                    color: 0xe2e8f0,
-                    transparent: true,
-                    opacity: 0.45
-                });
-                const sprite = new THREE.Sprite(mat);
-                
-                const barrelPos = new THREE.Vector3(0, 0.064, -0.21);
-                gunGroup.localToWorld(barrelPos);
-                sprite.position.copy(barrelPos);
-                sprite.scale.setScalar(0.04);
-
-                sprite.userData = {
-                    velX: (Math.random() - 0.5) * 0.005,
-                    velY: 0.004 + Math.random() * 0.005,
-                    velZ: -0.004 - Math.random() * 0.004,
-                    grow: 0.14,
-                    life: 1.0
-                };
-                scene.add(sprite);
-                smokeParticles.push(sprite);
-            }
-        }
-
-        // Efek Asap & Kilatan Dampak Tembakan di Titik Target (Crosshair)
-        function spawnTargetImpactEffect() {
-            // Titik target berada tepat di pusat pandangan kamera (x=0, y=0) pada kedalaman z = -3.2 meter
-            const targetPoint = new THREE.Vector3(0, 0, -3.2);
-
-            // 1. Kilatan percikan api mikro di titik impact (bertahan sesaat)
-            const sparkMat = new THREE.SpriteMaterial({
-                map: smokeSpriteTex,
-                color: 0xffbb33,
-                transparent: true,
-                opacity: 0.95,
-                blending: THREE.AdditiveBlending
-            });
-            const spark = new THREE.Sprite(sparkMat);
-            spark.position.copy(targetPoint);
-            spark.scale.setScalar(0.28);
-            spark.userData = {
-                velX: 0, velY: 0, velZ: 0,
-                grow: 0.5,
-                life: 0.18 // Hilang sangat cepat seperti percikan peluru
-            };
-            scene.add(spark);
-            impactParticles.push(spark);
-
-            // 2. Kepulan asap & debu dampak peluru di titik target
-            for (let i = 0; i < 10; i++) {
-                const mat = new THREE.SpriteMaterial({
-                    map: smokeSpriteTex,
-                    color: 0xd1d5db,
-                    transparent: true,
-                    opacity: 0.65
-                });
-                const puff = new THREE.Sprite(mat);
-                puff.position.set(
-                    targetPoint.x + (Math.random() - 0.5) * 0.08,
-                    targetPoint.y + (Math.random() - 0.5) * 0.08,
-                    targetPoint.z + (Math.random() - 0.5) * 0.05
-                );
-                const startSize = 0.12 + Math.random() * 0.1;
-                puff.scale.setScalar(startSize);
-
-                // Menyebar melingkar dari titik tengah crosshair lalu naik perlahan
-                const angle = Math.random() * Math.PI * 2;
-                const speed = 0.004 + Math.random() * 0.008;
-                puff.userData = {
-                    velX: Math.cos(angle) * speed,
-                    velY: Math.sin(angle) * speed + 0.004,
-                    velZ: (Math.random() - 0.5) * 0.003,
-                    grow: 0.45 + Math.random() * 0.3,
-                    life: 1.0 + Math.random() * 0.4
-                };
-                scene.add(puff);
-                impactParticles.push(puff);
-            }
-        }
-
-        function ejectShell() {
-            const portPos = new THREE.Vector3(0.025, 0.072, -0.05);
-            gunGroup.localToWorld(portPos);
-            shellMesh.position.copy(portPos);
-            shellMesh.rotation.set(Math.random(), Math.random(), Math.random());
-            shellMesh.visible = true;
-            shellVel = {
-                x: 0.035 + Math.random() * 0.015,
-                y: 0.045 + Math.random() * 0.015,
-                z: 0.01 + Math.random() * 0.01,
-                life: 0.6
-            };
-        }
-
-        // --- 8. AKSI MENEMBAK & RELOAD ---
-        function fireWeapon() {
-            if (isReloading) return;
-
-            if (currentAmmo <= 0) {
-                playEmptyClickSound();
-                showStatus("AMMO HABIS! TEKAN RELOAD", 900);
-                return;
-            }
-
-            currentAmmo--;
-            updateAmmoHUD();
-            playGunshotSound();
-
-            if (navigator.vibrate) navigator.vibrate(45);
-
-            // Recoil, Slide Blowback & Trigger Pull
-            recoilPosZ = 0.085;
-            recoilRotX = 0.26;
-            slidePosZ = 0.068;
-            triggerRotX = 0.65;
-
-            // Muzzle Flash
-            muzzleFlash.visible = true;
-            muzzleFlash.rotation.z = Math.random() * Math.PI * 2;
-            muzzleFlash.scale.setScalar(0.85 + Math.random() * 0.45);
-            muzzleLight.intensity = 4.5;
-            flashTimer = 0.045;
-
-            // Keluarkan selongsong & asap laras + asap di titik target
-            ejectShell();
-            spawnBarrelSmoke();
-            spawnTargetImpactEffect();
-        }
-
-        function reloadWeapon() {
-            if (isReloading || currentAmmo === maxAmmo) return;
-            isReloading = true;
-            reloadProgress = 0;
-            playReloadSound();
-            showStatus("RELOADING...", 1300);
-        }
-
-        function updateAmmoHUD() {
-            const display = document.getElementById('ammo-display');
-            display.innerHTML = `${currentAmmo} <span>/ ${maxAmmo}</span>`;
-            display.style.borderLeftColor = currentAmmo <= 4 ? '#ef4444' : '#f59e0b';
-        }
-
-        function showStatus(text, duration) {
-            const el = document.getElementById('status-msg');
-            el.innerText = text;
-            el.style.opacity = 1;
-            setTimeout(() => { el.style.opacity = 0; }, duration);
-        }
-
-        // --- 9. LOOP ANIMASI ---
-        const clock = new THREE.Clock();
-
-        function animate() {
-            requestAnimationFrame(animate);
-            const delta = clock.getDelta();
-            const elapsed = clock.getElapsedTime();
-
-            // Pemulihan Recoil, Slide & Pelatuk
-            recoilPosZ = THREE.MathUtils.lerp(recoilPosZ, 0, delta * 15);
-            recoilRotX = THREE.MathUtils.lerp(recoilRotX, 0, delta * 15);
-            slidePosZ = THREE.MathUtils.lerp(slidePosZ, 0, delta * 24);
-            triggerRotX = THREE.MathUtils.lerp(triggerRotX, 0.3, delta * 20);
-
-            slideGroup.position.z = -0.045 + slidePosZ;
-            triggerMesh.rotation.x = triggerRotX;
-
-            // Muzzle Flash Timer
-            if (flashTimer > 0) {
-                flashTimer -= delta;
-                if (flashTimer <= 0) {
-                    muzzleFlash.visible = false;
-                    muzzleLight.intensity = 0;
-                }
-            }
-
-            // Fisika Selongsong Peluru Terbang
-            if (shellVel && shellMesh.visible) {
-                shellMesh.position.x += shellVel.x;
-                shellMesh.position.y += shellVel.y;
-                shellMesh.position.z += shellVel.z;
-                shellMesh.rotation.x += 0.35;
-                shellMesh.rotation.z += 0.25;
-                shellVel.y -= 0.0035; // Gravitasi
-                shellVel.life -= delta;
-                if (shellVel.life <= 0) shellMesh.visible = false;
-            }
-
-            // Animasi Reload
-            let reloadRotZ = 0, reloadRotX = 0;
-            if (isReloading) {
-                reloadProgress += delta / 1.3;
-                if (reloadProgress < 0.5) {
-                    const t = reloadProgress * 2;
-                    reloadRotZ = Math.sin(t * Math.PI * 0.5) * 0.65;
-                    reloadRotX = Math.sin(t * Math.PI * 0.5) * 0.35;
-                    magazineMesh.position.y = -0.064 - (t * 0.19);
-                } else if (reloadProgress < 1.0) {
-                    const t = (reloadProgress - 0.5) * 2;
-                    reloadRotZ = Math.cos(t * Math.PI * 0.5) * 0.65;
-                    reloadRotX = Math.cos(t * Math.PI * 0.5) * 0.35;
-                    magazineMesh.position.y = -0.254 + (t * 0.19);
-                } else {
-                    isReloading = false;
-                    magazineMesh.position.y = -0.064;
-                    currentAmmo = maxAmmo;
-                    updateAmmoHUD();
-                }
-            }
-
-            // Idle Sway & Gyroscope
-            const idleX = Math.sin(elapsed * 2) * 0.0035;
-            const idleY = Math.cos(elapsed * 1.5) * 0.0035;
-            swayX = THREE.MathUtils.lerp(swayX, 0, delta * 5);
-            swayY = THREE.MathUtils.lerp(swayY, 0, delta * 5);
-
-            gunGroup.position.set(idleX + swayX * 0.2, idleY + swayY * 0.2, recoilPosZ);
-            gunGroup.rotation.set(recoilRotX + reloadRotX + swayY, -swayX, reloadRotZ);
-
-            // Update Partikel Asap Laras
-            updateParticleList(smokeParticles, delta, 0.45);
-
-            // Update Partikel Asap di Titik Target
-            updateParticleList(impactParticles, delta, 0.6);
-
-            renderer.render(scene, camera);
-        }
-
-        function updateParticleList(list, delta, maxOpacity) {
-            for (let i = list.length - 1; i >= 0; i--) {
-                const p = list[i];
-                p.position.x += p.userData.velX;
-                p.position.y += p.userData.velY;
-                p.position.z += p.userData.velZ;
-                p.scale.addScalar(delta * p.userData.grow);
-                p.userData.life -= delta;
-                p.material.opacity = Math.max(0, p.userData.life * maxOpacity);
-
-                if (p.userData.life <= 0) {
-                    scene.remove(p);
-                    list.splice(i, 1);
-                }
-            }
-        }
-
-        function onWindowResize() {
-            camera.aspect = window.innerWidth / window.innerHeight;
-            camera.updateProjectionMatrix();
-            renderer.setSize(window.innerWidth, window.innerHeight);
-        }
-
-        // --- 10. EVENT LISTENERS ---
-        document.getElementById('btn-start').addEventListener('click', async () => {
-            await enterLandscapeFullscreen();
-            document.getElementById('start-screen').style.display = 'none';
-            initAudio();
-            initGyroscope();
-            await initCamera();
-            initThreeJS();
-            animate();
+          }
+
+          t.attackTimer -= dt;
+          const bodyEl = t.el.querySelector('.target-body');
+          if (t.attackTimer < 1.1 && !bodyEl.classList.contains('charging')) {
+            bodyEl.classList.add('charging');
+          }
+          if (t.attackTimer <= 0) {
+            takeDamage(12);
+            t.attackTimer = 4.5 + Math.random() * 2.5;
+            bodyEl.classList.remove('charging');
+          }
         });
 
-        document.getElementById('btn-fire').addEventListener('pointerdown', (e) => {
-            e.preventDefault();
-            fireWeapon();
+        // Target Pemain Lain (mode Multiplayer)
+        Object.values(remotePlayers).forEach((rp) => {
+          const relYaw = normalizeAngle(rp.yaw - camYaw);
+          const relPitch = rp.pitch - camPitch;
+
+          const screenX = 50 + (relYaw / (fovX / 2)) * 45;
+          const screenY = 50 - (relPitch / (fovY / 2)) * 42;
+
+          const inFront = Math.abs(relYaw) < 88;
+          const visibleOnScreen = inFront && rp.hp > 0 && screenX >= -8 && screenX <= 108 && screenY >= 8 && screenY <= 88;
+
+          if (visibleOnScreen) {
+            rp.el.style.display = 'flex';
+            rp.el.style.left = `${screenX}%`;
+            rp.el.style.top = `${screenY}%`;
+          } else {
+            rp.el.style.display = 'none';
+            if (inFront && rp.hp > 0) {
+              const dir = relYaw < 0 ? '◀ KIRI' : 'KANAN ▶';
+              hints.push(`${rp.name} ${dir}`);
+            }
+          }
         });
 
-        document.getElementById('btn-reload').addEventListener('pointerdown', (e) => {
-            e.preventDefault();
-            reloadWeapon();
-        });
-    </script>
+        radarStrip.innerHTML = hints.slice(0, 3)
+          .map(h => `<div class="offscreen-hint">${h}</div>`).join('');
+      }
+
+      if (gameActive) loopId = requestAnimationFrame(gameLoop);
+    }
+
+    function fireWeapon() {
+      if (!gameActive || isPaused || isReloading) return;
+      if (ammo <= 0) {
+        reloadWeapon();
+        return;
+      }
+
+      ammo--;
+      updateHUD();
+      playSound('shoot');
+
+      weapon.classList.add('recoil');
+      muzzleFlash.classList.toggle('ads', isAiming);
+      muzzleFlash.style.opacity = '1';
+      muzzleFlash.style.transform = 'translate(50%, 50%) scale(1.15)';
+      setTimeout(() => {
+        weapon.classList.remove('recoil');
+        muzzleFlash.style.opacity = '0';
+        muzzleFlash.style.transform = 'translate(50%, 50%) scale(0.8)';
+      }, 65);
+
+      const cx = window.innerWidth / 2;
+      const cy = window.innerHeight / 2;
+      const bx = isAiming ? cx : window.innerWidth * 0.74;
+      const by = window.innerHeight * 0.76;
+      const dx = cx - bx;
+      const dy = cy - by;
+      const dist = Math.hypot(dx, dy);
+      const angle = Math.atan2(dy, dx) * (180 / Math.PI) + 90;
+
+      tracerBeam.style.left = `${bx}px`;
+      tracerBeam.style.bottom = `${window.innerHeight - by}px`;
+      tracerBeam.style.height = `${dist}px`;
+      tracerBeam.style.transform = `rotate(${angle}deg)`;
+      tracerBeam.style.opacity = '1';
+      setTimeout(() => { tracerBeam.style.opacity = '0'; }, 45);
+
+      const hitRadius = isAiming ? 66 : 52;
+      let hitDone = false;
+
+      // Cek hit pada pemain lain (Multiplayer)
+      for (const [peerId, rp] of Object.entries(remotePlayers)) {
+        if (rp.el.style.display === 'none' || rp.hp <= 0) continue;
+        const rect = rp.el.querySelector('.target-body').getBoundingClientRect();
+        const tx = rect.left + rect.width / 2;
+        const ty = rect.top + rect.height / 2;
+        if (Math.hypot(tx - cx, ty - cy) <= hitRadius) {
+          hitDone = true;
+          playSound('hit');
+          crosshair.classList.add('hit');
+          setTimeout(() => crosshair.classList.remove('hit'), 90);
+
+          rp.hp = Math.max(0, rp.hp - 15);
+          updateRemoteHpBar(rp);
+          sendHitToPeer(peerId, 15);
+          score += 50;
+          updateHUD();
+
+          if (rp.hp <= 0) {
+            score += 100;
+            showKillFeed(`ELIMINATED - ${rp.name}`);
+            updateHUD();
+          }
+          break;
+        }
+      }
+
+      // Cek hit pada target AI (Solo)
+      if (!hitDone) {
+        for (let i = targets.length - 1; i >= 0; i--) {
+          const t = targets[i];
+          if (t.el.style.display === 'none') continue;
+          const rect = t.el.querySelector('.target-body').getBoundingClientRect();
+          const tx = rect.left + rect.width / 2;
+          const ty = rect.top + rect.height / 2;
+          if (Math.hypot(tx - cx, ty - cy) <= hitRadius) {
+            t.hp--;
+            playSound('hit');
+            crosshair.classList.add('hit');
+            setTimeout(() => crosshair.classList.remove('hit'), 90);
+
+            const fill = t.el.querySelector('.target-hp-fill');
+            fill.style.width = `${(t.hp / t.maxHp) * 100}%`;
+
+            if (t.hp <= 0) {
+              score += 100;
+              showKillFeed(`TARGET DOWN - ${t.name}`);
+              t.el.remove();
+              targets.splice(i, 1);
+              updateHUD();
+            }
+            break;
+          }
+        }
+      }
+    }
+
+    function reloadWeapon() {
+      if (isReloading || ammo === MAX_AMMO) return;
+      isReloading = true;
+      ammoText.textContent = '...';
+      playSound('reload');
+      setTimeout(() => {
+        ammo = MAX_AMMO;
+        isReloading = false;
+        updateHUD();
+      }, 950);
+    }
+
+    function toggleAim() {
+      isAiming = !isAiming;
+      weapon.classList.toggle('ads', isAiming);
+      crosshair.classList.toggle('ads', isAiming);
+      document.getElementById('btnAim').classList.toggle('active', isAiming);
+    }
+
+    function takeDamage(amount) {
+      hp = Math.max(0, hp - amount);
+      updateHUD();
+      playSound('damage');
+      damageFlash.style.opacity = '1';
+      setTimeout(() => { damageFlash.style.opacity = '0'; }, 180);
+      if (hp <= 0) endGame('KAMU TERELIMINASI');
+    }
+
+    function showKillFeed(msg) {
+      killFeed.textContent = msg;
+      killFeed.style.opacity = '1';
+      setTimeout(() => { killFeed.style.opacity = '0'; }, 1600);
+    }
+
+    function updateHUD() {
+      hpFill.style.height = `${(hp / MAX_HP) * 100}%`;
+      hpText.textContent = hp;
+      if (!isReloading) {
+        ammoFill.style.height = `${(ammo / MAX_AMMO) * 100}%`;
+        ammoText.textContent = ammo;
+      }
+      scoreText.textContent = score;
+      hudStatus.innerHTML = mpEnabled
+        ? `ROOM ${roomCode} · SKOR: <span id="scoreText">${score}</span>`
+        : `SOLO · SKOR: <span id="scoreText">${score}</span>`;
+    }
+
+    function endGame(title) {
+      gameActive = false;
+      clearInterval(spawnTimer);
+      clearInterval(clockTimer);
+      clearInterval(syncTimer);
+      cancelAnimationFrame(loopId);
+      if (mpEnabled && db && roomCode) {
+        db.ref(`rooms/${roomCode}/players/${playerId}`).remove().catch(() => {});
+      }
+      document.getElementById('endTitle').textContent = title;
+      document.getElementById('endStats').textContent = `Skor Akhir: ${score}`;
+      document.getElementById('endScreen').style.display = 'flex';
+    }
+
+    window.addEventListener('pointerdown', (e) => {
+      if (!gameActive || isPaused) return;
+      if (e.target.closest('.action-btn') || e.target.closest('.icon-btn')) return;
+      isDragging = true;
+      lastPointerX = e.clientX;
+      lastPointerY = e.clientY;
+    });
+
+    window.addEventListener('pointermove', (e) => {
+      if (!isDragging || !gameActive || isPaused) return;
+      const dx = e.clientX - lastPointerX;
+      const dy = e.clientY - lastPointerY;
+      lastPointerX = e.clientX;
+      lastPointerY = e.clientY;
+
+      const sens = isAiming ? 0.08 : 0.14;
+      dragOffsetYaw = normalizeAngle(dragOffsetYaw - dx * sens);
+      dragOffsetPitch = Math.max(-35, Math.min(35, dragOffsetPitch + dy * sens));
+      camYaw = normalizeAngle(camYaw - dx * sens);
+      camPitch = Math.max(-35, Math.min(35, camPitch + dy * sens));
+    });
+
+    window.addEventListener('pointerup', () => { isDragging = false; });
+
+    let fireInterval = null;
+    const btnFire = document.getElementById('btnFire');
+    btnFire.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      fireWeapon();
+      fireInterval = setInterval(fireWeapon, 130);
+    });
+    const stopFire = () => {
+      if (fireInterval) {
+        clearInterval(fireInterval);
+        fireInterval = null;
+      }
+    };
+    btnFire.addEventListener('pointerup', stopFire);
+    btnFire.addEventListener('pointerleave', stopFire);
+    btnFire.addEventListener('pointercancel', stopFire);
+
+    document.getElementById('btnAim').addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      toggleAim();
+    });
+    document.getElementById('btnReload').addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      reloadWeapon();
+    });
+    document.getElementById('btnCal').addEventListener('click', calibrateDirection);
+    document.getElementById('btnPause').addEventListener('click', () => {
+      isPaused = !isPaused;
+      document.getElementById('btnPause').textContent = isPaused ? '▶' : 'II';
+    });
+
+    window.addEventListener('keydown', (e) => {
+      if (e.code === 'Space' || e.key.toLowerCase() === 'f') fireWeapon();
+      if (e.key.toLowerCase() === 'r') reloadWeapon();
+      if (e.key === 'Shift') toggleAim();
+      if (e.key === 'ArrowLeft') { camYaw = normalizeAngle(camYaw - 4); }
+      if (e.key === 'ArrowRight') { camYaw = normalizeAngle(camYaw + 4); }
+      if (e.key === 'ArrowUp') { camPitch = Math.min(35, camPitch + 3); }
+      if (e.key === 'ArrowDown') { camPitch = Math.max(-35, camPitch - 3); }
+    });
+  </script>
 </body>
 </html>
