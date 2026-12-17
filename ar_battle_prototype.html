@@ -1,0 +1,993 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>AR Tactical Handgun Pro - Landscape</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #000;
+            font-family: 'Segoe UI', Roboto, sans-serif;
+        }
+        /* Kamera Asli */
+        #camera-feed {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            object-fit: cover;
+            z-index: 1;
+        }
+        /* Canvas 3D Transparan */
+        #webgl-canvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            z-index: 2;
+            pointer-events: none;
+        }
+        /* HUD & Kontrol */
+        #hud {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 3;
+            pointer-events: none;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            padding: 16px 28px;
+        }
+        .top-bar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            color: #fff;
+            text-shadow: 0 2px 4px rgba(0,0,0,0.8);
+        }
+        .badge {
+            font-size: 11px;
+            letter-spacing: 1.5px;
+            background: rgba(0, 0, 0, 0.5);
+            padding: 5px 10px;
+            border-radius: 4px;
+            border: 1px solid rgba(255,255,255,0.2);
+        }
+        .ammo-counter {
+            font-size: 26px;
+            font-weight: 800;
+            letter-spacing: 2px;
+            background: rgba(15, 23, 42, 0.65);
+            padding: 6px 16px;
+            border-radius: 6px;
+            border-left: 4px solid #f59e0b;
+            backdrop-filter: blur(4px);
+        }
+        .ammo-counter span {
+            font-size: 14px;
+            color: #94a3b8;
+        }
+        /* Crosshair Taktis */
+        .crosshair {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            width: 28px;
+            height: 28px;
+            transform: translate(-50%, -50%);
+            pointer-events: none;
+            opacity: 0.75;
+        }
+        .crosshair::before, .crosshair::after {
+            content: '';
+            position: absolute;
+            background: rgba(255, 255, 255, 0.9);
+            box-shadow: 0 0 4px #000;
+        }
+        .crosshair::before { top: 13px; left: 0; width: 28px; height: 2px; }
+        .crosshair::after { top: 0; left: 13px; width: 2px; height: 28px; }
+        .crosshair-dot {
+            position: absolute;
+            top: 12px; left: 12px;
+            width: 4px; height: 4px;
+            background: #ef4444;
+            border-radius: 50%;
+        }
+        /* Kontrol Bawah (Disesuaikan untuk Landscape) */
+        .controls {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-end;
+            width: 100%;
+            padding-bottom: 8px;
+        }
+        .btn {
+            pointer-events: auto;
+            border: none;
+            border-radius: 50%;
+            color: white;
+            font-weight: 700;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 6px 20px rgba(0,0,0,0.6);
+            transition: transform 0.06s ease;
+            cursor: pointer;
+            backdrop-filter: blur(6px);
+        }
+        .btn:active { transform: scale(0.9); }
+        #btn-reload {
+            width: 68px;
+            height: 68px;
+            background: rgba(30, 41, 59, 0.75);
+            border: 2px solid #94a3b8;
+            font-size: 13px;
+            letter-spacing: 0.5px;
+        }
+        #btn-fire {
+            width: 92px;
+            height: 92px;
+            background: rgba(220, 38, 38, 0.85);
+            border: 3px solid #fca5a5;
+            font-size: 17px;
+            letter-spacing: 1px;
+        }
+        /* Layar Mulai */
+        #start-screen {
+            position: fixed;
+            top: 0; left: 0;
+            width: 100vw; height: 100vh;
+            background: radial-gradient(circle at center, #1e293b 0%, #090d16 100%);
+            z-index: 10;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            text-align: center;
+            padding: 20px;
+        }
+        #start-screen h1 {
+            margin: 0 0 8px 0;
+            font-size: 24px;
+            color: #f59e0b;
+            letter-spacing: 1px;
+        }
+        #start-screen p {
+            color: #cbd5e1;
+            font-size: 14px;
+            max-width: 420px;
+            line-height: 1.5;
+            margin-bottom: 22px;
+        }
+        #btn-start {
+            padding: 14px 34px;
+            font-size: 15px;
+            font-weight: bold;
+            background: #f59e0b;
+            color: #000;
+            border: none;
+            border-radius: 30px;
+            cursor: pointer;
+            box-shadow: 0 0 25px rgba(245, 158, 11, 0.45);
+        }
+        .status-msg {
+            position: fixed;
+            top: 36%; left: 50%;
+            transform: translate(-50%, -50%);
+            color: #fbbf24;
+            font-weight: 800;
+            font-size: 18px;
+            letter-spacing: 1.5px;
+            text-shadow: 0 2px 8px #000;
+            opacity: 0;
+            transition: opacity 0.2s;
+            pointer-events: none;
+        }
+    </style>
+</head>
+<body>
+
+    <video id="camera-feed" autoplay playsinline muted></video>
+    <canvas id="webgl-canvas"></canvas>
+
+    <div id="hud">
+        <div class="top-bar">
+            <div class="badge">AR TACTICAL • FULLSCREEN LANDSCAPE</div>
+            <div class="ammo-counter" id="ammo-display">15 <span>/ 15</span></div>
+        </div>
+
+        <div class="crosshair"><div class="crosshair-dot"></div></div>
+        <div class="status-msg" id="status-msg">RELOADING...</div>
+
+        <div class="controls">
+            <button class="btn" id="btn-reload">RELOAD</button>
+            <button class="btn" id="btn-fire">FIRE</button>
+        </div>
+    </div>
+
+    <div id="start-screen">
+        <h1>AR TACTICAL PISTOL 9MM</h1>
+        <p>Simulasi akan otomatis masuk ke mode <b>Fullscreen Landscape</b>. Pastikan rotasi layar HP aktif dan izinkan akses kamera serta sensor gerak.</p>
+        <button id="btn-start">MASUK FULLSCREEN & MULAI</button>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+    <script>
+        // --- 1. VARIABEL GLOBAL ---
+        let scene, camera, renderer;
+        let weaponRig, gunGroup, slideGroup, triggerMesh, muzzleFlash, muzzleLight, magazineMesh, shellMesh;
+        let smokeParticles = [];
+        let impactParticles = [];
+        
+        const maxAmmo = 15;
+        let currentAmmo = maxAmmo;
+        let isReloading = false;
+
+        // Fisika Animasi
+        let recoilPosZ = 0, recoilRotX = 0, slidePosZ = 0, triggerRotX = 0;
+        let flashTimer = 0, reloadProgress = 0;
+        let shellVel = null;
+
+        // Gyroscope
+        let lastBeta = null, lastGamma = null;
+        let swayX = 0, swayY = 0;
+
+        let audioCtx;
+
+        // --- 2. FULLSCREEN & ORIENTASI LANDSCAPE ---
+        async function enterLandscapeFullscreen() {
+            const elem = document.documentElement;
+            try {
+                if (elem.requestFullscreen) {
+                    await elem.requestFullscreen();
+                } else if (elem.webkitRequestFullscreen) {
+                    await elem.webkitRequestFullscreen();
+                }
+                // Kunci orientasi ke landscape jika didukung browser Android
+                if (screen.orientation && screen.orientation.lock) {
+                    await screen.orientation.lock('landscape').catch(() => {});
+                }
+            } catch (e) {
+                console.log("Fullscreen/Orientation lock dibatasi perangkat:", e);
+            }
+        }
+
+        // --- 3. KAMERA & GYROSCOPE ---
+        async function initCamera() {
+            const video = document.getElementById('camera-feed');
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({
+                    video: { facingMode: { exact: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } },
+                    audio: false
+                });
+                video.srcObject = stream;
+            } catch (err) {
+                try {
+                    const fallback = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+                    video.srcObject = fallback;
+                } catch (e) {
+                    alert("Gagal mengakses kamera. Pastikan izin diberikan dan dibuka melalui HTTPS.");
+                }
+            }
+        }
+
+        function initGyroscope() {
+            if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+                DeviceOrientationEvent.requestPermission()
+                    .then(res => { if (res === 'granted') window.addEventListener('deviceorientation', handleOrientation); })
+                    .catch(console.error);
+            } else {
+                window.addEventListener('deviceorientation', handleOrientation);
+            }
+        }
+
+        function handleOrientation(event) {
+            if (event.beta === null || event.gamma === null) return;
+            if (lastBeta !== null && lastGamma !== null) {
+                // Dalam mode landscape, sumbu beta & gamma bertukar peran
+                let isLandscape = window.innerWidth > window.innerHeight;
+                let dX = isLandscape ? (event.beta - lastBeta) : (event.gamma - lastGamma);
+                let dY = isLandscape ? (event.gamma - lastGamma) : (event.beta - lastBeta);
+
+                if (Math.abs(dX) < 30 && Math.abs(dY) < 30) {
+                    swayX = THREE.MathUtils.clamp(swayX - dX * 0.0035, -0.14, 0.14);
+                    swayY = THREE.MathUtils.clamp(swayY - dY * 0.0035, -0.14, 0.14);
+                }
+            }
+            lastBeta = event.beta;
+            lastGamma = event.gamma;
+        }
+
+        // --- 4. AUDIO SINTETIS ---
+        function initAudio() {
+            const AudioContext = window.AudioContext || window.webkitAudioContext;
+            audioCtx = new AudioContext();
+        }
+
+        function playGunshotSound() {
+            if (!audioCtx) return;
+            const now = audioCtx.currentTime;
+
+            // Ledakan Mesiu (White Noise + Bandpass/Lowpass)
+            const bufferSize = audioCtx.sampleRate * 0.4;
+            const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+            const data = buffer.getChannelData(0);
+            for (let i = 0; i < bufferSize; i++) data[i] = Math.random() * 2 - 1;
+
+            const noise = audioCtx.createBufferSource();
+            noise.buffer = buffer;
+
+            const filter = audioCtx.createBiquadFilter();
+            filter.type = 'lowpass';
+            filter.frequency.setValueAtTime(2400, now);
+            filter.frequency.exponentialRampToValueAtTime(120, now + 0.35);
+
+            const gain = audioCtx.createGain();
+            gain.gain.setValueAtTime(1.1, now);
+            gain.gain.exponentialRampToValueAtTime(0.01, now + 0.38);
+
+            noise.connect(filter);
+            filter.connect(gain);
+            gain.connect(audioCtx.destination);
+            noise.start(now);
+
+            // Dentuman Mekanik & Bass
+            const osc = audioCtx.createOscillator();
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(190, now);
+            osc.frequency.exponentialRampToValueAtTime(28, now + 0.14);
+
+            const oscGain = audioCtx.createGain();
+            oscGain.gain.setValueAtTime(1.0, now);
+            oscGain.gain.exponentialRampToValueAtTime(0.01, now + 0.14);
+
+            osc.connect(oscGain);
+            oscGain.connect(audioCtx.destination);
+            osc.start(now);
+            osc.stop(now + 0.14);
+        }
+
+        function playEmptyClickSound() {
+            if (!audioCtx) return;
+            const now = audioCtx.currentTime;
+            const osc = audioCtx.createOscillator();
+            osc.type = 'square';
+            osc.frequency.setValueAtTime(950, now);
+            osc.frequency.exponentialRampToValueAtTime(250, now + 0.035);
+            const gain = audioCtx.createGain();
+            gain.gain.setValueAtTime(0.35, now);
+            gain.gain.exponentialRampToValueAtTime(0.01, now + 0.035);
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start(now);
+            osc.stop(now + 0.035);
+        }
+
+        function playReloadSound() {
+            if (!audioCtx) return;
+            const now = audioCtx.currentTime;
+            createMetallicClick(now + 0.1, 600, 320);
+            createMetallicClick(now + 0.72, 420, 780);
+            createMetallicClick(now + 1.12, 650, 1050);
+        }
+
+        function createMetallicClick(time, f1, f2) {
+            const osc = audioCtx.createOscillator();
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(f1, time);
+            osc.frequency.exponentialRampToValueAtTime(f2, time + 0.07);
+            const gain = audioCtx.createGain();
+            gain.gain.setValueAtTime(0.28, time);
+            gain.gain.exponentialRampToValueAtTime(0.01, time + 0.07);
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start(time);
+            osc.stop(time + 0.07);
+        }
+
+        // --- 5. TEKSTUR PROSEDURAL REALISTIS (CANVAS TEXTURE) ---
+        function createGripTexture() {
+            const canvas = document.createElement('canvas');
+            canvas.width = 128; canvas.height = 128;
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = '#18181b';
+            ctx.fillRect(0, 0, 128, 128);
+            // Pola stippling / grip anti-slip
+            for (let y = 0; y < 128; y += 4) {
+                for (let x = 0; x < 128; x += 4) {
+                    ctx.fillStyle = (x + y) % 8 === 0 ? '#27272a' : '#09090b';
+                    ctx.fillRect(x, y, 2, 2);
+                }
+            }
+            const tex = new THREE.CanvasTexture(canvas);
+            tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+            tex.repeat.set(4, 4);
+            return tex;
+        }
+
+        function createSmokeTexture() {
+            const canvas = document.createElement('canvas');
+            canvas.width = 128; canvas.height = 128;
+            const ctx = canvas.getContext('2d');
+            const grad = ctx.createRadialGradient(64, 64, 5, 64, 64, 60);
+            grad.addColorStop(0, 'rgba(235, 240, 245, 0.75)');
+            grad.addColorStop(0.5, 'rgba(180, 190, 200, 0.35)');
+            grad.addColorStop(1, 'rgba(150, 160, 170, 0)');
+            ctx.fillStyle = grad;
+            ctx.fillRect(0, 0, 128, 128);
+            return new THREE.CanvasTexture(canvas);
+        }
+
+        let smokeSpriteTex;
+
+        // --- 6. MEMBANGUN MODEL SENJATA 3D REALISTIS & TANGAN ---
+        function initThreeJS() {
+            const canvas = document.getElementById('webgl-canvas');
+            scene = new THREE.Scene();
+
+            camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.05, 50);
+            camera.position.set(0, 0, 0);
+
+            renderer = new THREE.WebGLRenderer({ canvas: canvas, alpha: true, antialias: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            renderer.toneMapping = THREE.ACESFilmicToneMapping;
+            renderer.toneMappingExposure = 1.15;
+
+            smokeSpriteTex = createSmokeTexture();
+
+            // Pencahayaan Multi-Arah agar lekukan logam terlihat tajam
+            const hemiLight = new THREE.HemisphereLight(0xffffff, 0x334155, 0.9);
+            scene.add(hemiLight);
+
+            const keyLight = new THREE.DirectionalLight(0xffffff, 1.4);
+            keyLight.position.set(2, 4, 2);
+            scene.add(keyLight);
+
+            const rimLight = new THREE.DirectionalLight(0x93c5fd, 0.8);
+            rimLight.position.set(-3, 2, -2);
+            scene.add(rimLight);
+
+            muzzleLight = new THREE.PointLight(0xffaa22, 0, 6);
+            muzzleLight.position.set(0.24, -0.1, -0.8);
+            scene.add(muzzleLight);
+
+            // Grup Utama Tangan & Senjata (Posisi Landscape First-Person)
+            weaponRig = new THREE.Group();
+            weaponRig.position.set(0.25, -0.22, -0.52);
+            scene.add(weaponRig);
+
+            gunGroup = new THREE.Group();
+            weaponRig.add(gunGroup);
+
+            // Material PBR (Physically Based Rendering)
+            const polymerMat = new THREE.MeshStandardMaterial({
+                color: 0x18191c,
+                roughness: 0.65,
+                metalness: 0.15,
+                bumpMap: createGripTexture(),
+                bumpScale: 0.003
+            });
+            const slideSteelMat = new THREE.MeshStandardMaterial({
+                color: 0x2b303a,
+                metalness: 0.88,
+                roughness: 0.22
+            });
+            const chromeBarrelMat = new THREE.MeshStandardMaterial({
+                color: 0xcbd5e1,
+                metalness: 0.95,
+                roughness: 0.12
+            });
+            const brassMat = new THREE.MeshStandardMaterial({
+                color: 0xf59e0b,
+                metalness: 0.9,
+                roughness: 0.2
+            });
+            const gloveMat = new THREE.MeshStandardMaterial({
+                color: 0x1c1917,
+                roughness: 0.85,
+                bumpMap: createGripTexture(),
+                bumpScale: 0.002
+            });
+            const sleeveMat = new THREE.MeshStandardMaterial({
+                color: 0x292524,
+                roughness: 0.9
+            });
+            const skinMat = new THREE.MeshStandardMaterial({
+                color: 0xd69e76,
+                roughness: 0.6
+            });
+
+            // --- A. FRAME BAWAH & PICATINNY RAIL ---
+            const lowerFrame = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.036, 0.27), polymerMat);
+            lowerFrame.position.set(0, 0.022, -0.045);
+            gunGroup.add(lowerFrame);
+
+            // Picatinny Rail di bawah laras depan
+            for (let i = 0; i < 4; i++) {
+                const railSlot = new THREE.Mesh(new THREE.BoxGeometry(0.044, 0.008, 0.012), polymerMat);
+                railSlot.position.set(0, 0.002, -0.11 - (i * 0.022));
+                gunGroup.add(railSlot);
+            }
+
+            // Trigger Guard (Pelindung Pelatuk)
+            const tgBottom = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.007, 0.075), polymerMat);
+            tgBottom.position.set(0, -0.025, -0.025);
+            gunGroup.add(tgBottom);
+
+            const tgFront = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.032, 0.008), polymerMat);
+            tgFront.position.set(0, -0.01, -0.06);
+            tgFront.rotation.x = -0.25;
+            gunGroup.add(tgFront);
+
+            // Pelatuk (Trigger) - bergerak saat ditembakkan
+            triggerMesh = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.024, 0.01), slideSteelMat);
+            triggerMesh.position.set(0, -0.006, -0.018);
+            triggerMesh.rotation.x = 0.3;
+            gunGroup.add(triggerMesh);
+
+            // Grip (Pegangan Pistol dengan sudut ergonomis)
+            const gripMesh = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.155, 0.074), polymerMat);
+            gripMesh.position.set(0, -0.058, 0.045);
+            gripMesh.rotation.x = 0.24;
+            gunGroup.add(gripMesh);
+
+            // Magazin (Bisa turun saat reload)
+            magazineMesh = new THREE.Group();
+            const magBody = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.15, 0.062), slideSteelMat);
+            const magBasePlate = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.016, 0.078), polymerMat);
+            magBasePlate.position.set(0, -0.078, 0.002);
+            magazineMesh.add(magBody, magBasePlate);
+            magazineMesh.position.set(0, -0.064, 0.047);
+            magazineMesh.rotation.x = 0.24;
+            gunGroup.add(magazineMesh);
+
+            // --- B. SLIDE ATAS PISTOL (BERGERAK BLOWBACK) ---
+            slideGroup = new THREE.Group();
+            slideGroup.position.set(0, 0.062, -0.045);
+            gunGroup.add(slideGroup);
+
+            // Badan Utama Slide dengan Bevel (sisi miring atas agar tidak kotak)
+            const slideMain = new THREE.Mesh(new THREE.BoxGeometry(0.052, 0.042, 0.285), slideSteelMat);
+            slideGroup.add(slideMain);
+
+            const slideTopBevel = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.012, 0.285), slideSteelMat);
+            slideTopBevel.position.set(0, 0.024, 0);
+            slideGroup.add(slideTopBevel);
+
+            // Serrations (Alur cengkeraman kokang di belakang & depan slide)
+            for (let i = 0; i < 6; i++) {
+                const grooveRear = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.032, 0.004), polymerMat);
+                grooveRear.position.set(0, 0, 0.09 + (i * 0.008));
+                slideGroup.add(grooveRear);
+
+                if (i < 4) {
+                    const grooveFront = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.032, 0.004), polymerMat);
+                    grooveFront.position.set(0, 0, -0.10 - (i * 0.008));
+                    slideGroup.add(grooveFront);
+                }
+            }
+
+            // Ejection Port (Lubang keluar selongsong peluru di sisi kanan)
+            const ejectionPort = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.022, 0.055), chromeBarrelMat);
+            ejectionPort.position.set(0.018, 0.012, -0.015);
+            slideGroup.add(ejectionPort);
+
+            // Pisir Belakang (Rear Sight dengan 2 titik tritium hijau)
+            const tritiumMat = new THREE.MeshBasicMaterial({ color: 0x4ade80 });
+            const rearSightBase = new THREE.Mesh(new THREE.BoxGeometry(0.038, 0.012, 0.016), polymerMat);
+            rearSightBase.position.set(0, 0.034, 0.128);
+            slideGroup.add(rearSightBase);
+
+            const dotL = new THREE.Mesh(new THREE.SphereGeometry(0.0022, 6, 6), tritiumMat);
+            dotL.position.set(-0.011, 0.036, 0.136);
+            const dotR = new THREE.Mesh(new THREE.SphereGeometry(0.0022, 6, 6), tritiumMat);
+            dotR.position.set(0.011, 0.036, 0.136);
+            slideGroup.add(dotL, dotR);
+
+            // Pisir Depan (Front Sight dengan titik merah/hijau)
+            const frontSightBase = new THREE.Mesh(new THREE.BoxGeometry(0.007, 0.014, 0.018), polymerMat);
+            frontSightBase.position.set(0, 0.034, -0.128);
+            const dotFront = new THREE.Mesh(new THREE.SphereGeometry(0.0025, 6, 6), new THREE.MeshBasicMaterial({ color: 0xf87171 }));
+            dotFront.position.set(0, 0.037, -0.12);
+            slideGroup.add(frontSightBase, dotFront);
+
+            // Laras Dalam (Inner Chrome Barrel & Lubang Moncong)
+            const barrelOuter = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.26, 16), chromeBarrelMat);
+            barrelOuter.rotation.x = Math.PI / 2;
+            barrelOuter.position.set(0, 0.064, -0.062);
+            gunGroup.add(barrelOuter);
+
+            const barrelBore = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, 0.02, 12), new THREE.MeshBasicMaterial({ color: 0x050505 }));
+            barrelBore.rotation.x = Math.PI / 2;
+            barrelBore.position.set(0, 0.064, -0.185);
+            gunGroup.add(barrelBore);
+
+            // Recoil Guide Rod di bawah laras
+            const guideRod = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.007, 0.04, 12), slideSteelMat);
+            guideRod.rotation.x = Math.PI / 2;
+            guideRod.position.set(0, 0.034, -0.175);
+            gunGroup.add(guideRod);
+
+            // Selongsong Peluru Terbang (Brass Shell)
+            shellMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.0045, 0.0045, 0.019, 10), brassMat);
+            shellMesh.visible = false;
+            scene.add(shellMesh);
+
+            // --- C. TANGAN VIRTUAL REALISTIS (SARUNG TANGAN TAKTIS & JARI TERPISAH) ---
+            // Telapak Tangan Kanan
+            const rPalm = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.095, 0.088), gloveMat);
+            rPalm.position.set(0.012, -0.045, 0.05);
+            rPalm.rotation.x = 0.24;
+            gunGroup.add(rPalm);
+
+            // Buku-buku jari pelindung sarung tangan (Knuckle Guard)
+            const knuckle = new THREE.Mesh(new THREE.BoxGeometry(0.064, 0.075, 0.02), slideSteelMat);
+            knuckle.position.set(0.008, -0.052, 0.002);
+            knuckle.rotation.x = 0.24;
+            gunGroup.add(knuckle);
+
+            // Jari Telunjuk Kanan di atas pelatuk
+            const indexFinger = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.009, 0.055, 10), gloveMat);
+            indexFinger.rotation.x = Math.PI / 2;
+            indexFinger.position.set(0.025, -0.008, -0.005);
+            gunGroup.add(indexFinger);
+
+            // 3 Jari Kanan mencengkeram bagian depan grip
+            for (let f = 0; f < 3; f++) {
+                const finger = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, 0.058, 10), gloveMat);
+                finger.rotation.z = Math.PI / 2;
+                finger.position.set(0, -0.038 - (f * 0.022), 0.002 + (f * 0.005));
+                gunGroup.add(finger);
+            }
+
+            // Pergelangan & Lengan Kanan (Baju Taktis Lengan Panjang)
+            const rWrist = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.04, 0.09, 14), skinMat);
+            rWrist.position.set(0.025, -0.085, 0.12);
+            rWrist.rotation.x = 1.1;
+            gunGroup.add(rWrist);
+
+            const rSleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.046, 0.058, 0.42, 16), sleeveMat);
+            rSleeve.position.set(0.075, -0.18, 0.28);
+            rSleeve.rotation.x = 1.15;
+            rSleeve.rotation.z = -0.18;
+            gunGroup.add(rSleeve);
+
+            // Tangan Kiri Menopang dari Samping Kiri
+            const lPalm = new THREE.Mesh(new THREE.BoxGeometry(0.062, 0.088, 0.085), gloveMat);
+            lPalm.position.set(-0.026, -0.052, 0.022);
+            lPalm.rotation.set(0.24, 0.18, -0.12);
+            gunGroup.add(lPalm);
+
+            // Ibu Jari Kiri sejajar dengan slide
+            const lThumb = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.009, 0.06, 10), gloveMat);
+            lThumb.rotation.x = Math.PI / 2;
+            lThumb.position.set(-0.032, 0.015, -0.03);
+            gunGroup.add(lThumb);
+
+            const lSleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.046, 0.058, 0.46, 16), sleeveMat);
+            lSleeve.position.set(-0.18, -0.19, 0.26);
+            lSleeve.rotation.x = 1.15;
+            lSleeve.rotation.z = 0.42;
+            gunGroup.add(lSleeve);
+
+            // --- D. MUZZLE FLASH (KILATAN CAHAYA LARAS) ---
+            const flashGroup = new THREE.Group();
+            flashGroup.position.set(0, 0.064, -0.24);
+            const flashMat = new THREE.MeshBasicMaterial({
+                color: 0xffdd55,
+                transparent: true,
+                opacity: 0.92,
+                side: THREE.DoubleSide,
+                blending: THREE.AdditiveBlending
+            });
+            for (let i = 0; i < 4; i++) {
+                const plane = new THREE.Mesh(new THREE.PlaneGeometry(0.22, 0.055), flashMat);
+                plane.rotation.z = (i * Math.PI) / 4;
+                flashGroup.add(plane);
+            }
+            const coreFlash = new THREE.Mesh(new THREE.SphereGeometry(0.032, 8, 8), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+            flashGroup.add(coreFlash);
+
+            muzzleFlash = flashGroup;
+            muzzleFlash.visible = false;
+            gunGroup.add(muzzleFlash);
+
+            window.addEventListener('resize', onWindowResize);
+        }
+
+        // --- 7. EFEK ASAP LARAS & EFEK ASAP DI TITIK TARGET (TENGAH LAYAR) ---
+        function spawnBarrelSmoke() {
+            for (let i = 0; i < 6; i++) {
+                const mat = new THREE.SpriteMaterial({
+                    map: smokeSpriteTex,
+                    color: 0xe2e8f0,
+                    transparent: true,
+                    opacity: 0.45
+                });
+                const sprite = new THREE.Sprite(mat);
+                
+                const barrelPos = new THREE.Vector3(0, 0.064, -0.21);
+                gunGroup.localToWorld(barrelPos);
+                sprite.position.copy(barrelPos);
+                sprite.scale.setScalar(0.04);
+
+                sprite.userData = {
+                    velX: (Math.random() - 0.5) * 0.005,
+                    velY: 0.004 + Math.random() * 0.005,
+                    velZ: -0.004 - Math.random() * 0.004,
+                    grow: 0.14,
+                    life: 1.0
+                };
+                scene.add(sprite);
+                smokeParticles.push(sprite);
+            }
+        }
+
+        // Efek Asap & Kilatan Dampak Tembakan di Titik Target (Crosshair)
+        function spawnTargetImpactEffect() {
+            // Titik target berada tepat di pusat pandangan kamera (x=0, y=0) pada kedalaman z = -3.2 meter
+            const targetPoint = new THREE.Vector3(0, 0, -3.2);
+
+            // 1. Kilatan percikan api mikro di titik impact (bertahan sesaat)
+            const sparkMat = new THREE.SpriteMaterial({
+                map: smokeSpriteTex,
+                color: 0xffbb33,
+                transparent: true,
+                opacity: 0.95,
+                blending: THREE.AdditiveBlending
+            });
+            const spark = new THREE.Sprite(sparkMat);
+            spark.position.copy(targetPoint);
+            spark.scale.setScalar(0.28);
+            spark.userData = {
+                velX: 0, velY: 0, velZ: 0,
+                grow: 0.5,
+                life: 0.18 // Hilang sangat cepat seperti percikan peluru
+            };
+            scene.add(spark);
+            impactParticles.push(spark);
+
+            // 2. Kepulan asap & debu dampak peluru di titik target
+            for (let i = 0; i < 10; i++) {
+                const mat = new THREE.SpriteMaterial({
+                    map: smokeSpriteTex,
+                    color: 0xd1d5db,
+                    transparent: true,
+                    opacity: 0.65
+                });
+                const puff = new THREE.Sprite(mat);
+                puff.position.set(
+                    targetPoint.x + (Math.random() - 0.5) * 0.08,
+                    targetPoint.y + (Math.random() - 0.5) * 0.08,
+                    targetPoint.z + (Math.random() - 0.5) * 0.05
+                );
+                const startSize = 0.12 + Math.random() * 0.1;
+                puff.scale.setScalar(startSize);
+
+                // Menyebar melingkar dari titik tengah crosshair lalu naik perlahan
+                const angle = Math.random() * Math.PI * 2;
+                const speed = 0.004 + Math.random() * 0.008;
+                puff.userData = {
+                    velX: Math.cos(angle) * speed,
+                    velY: Math.sin(angle) * speed + 0.004,
+                    velZ: (Math.random() - 0.5) * 0.003,
+                    grow: 0.45 + Math.random() * 0.3,
+                    life: 1.0 + Math.random() * 0.4
+                };
+                scene.add(puff);
+                impactParticles.push(puff);
+            }
+        }
+
+        function ejectShell() {
+            const portPos = new THREE.Vector3(0.025, 0.072, -0.05);
+            gunGroup.localToWorld(portPos);
+            shellMesh.position.copy(portPos);
+            shellMesh.rotation.set(Math.random(), Math.random(), Math.random());
+            shellMesh.visible = true;
+            shellVel = {
+                x: 0.035 + Math.random() * 0.015,
+                y: 0.045 + Math.random() * 0.015,
+                z: 0.01 + Math.random() * 0.01,
+                life: 0.6
+            };
+        }
+
+        // --- 8. AKSI MENEMBAK & RELOAD ---
+        function fireWeapon() {
+            if (isReloading) return;
+
+            if (currentAmmo <= 0) {
+                playEmptyClickSound();
+                showStatus("AMMO HABIS! TEKAN RELOAD", 900);
+                return;
+            }
+
+            currentAmmo--;
+            updateAmmoHUD();
+            playGunshotSound();
+
+            if (navigator.vibrate) navigator.vibrate(45);
+
+            // Recoil, Slide Blowback & Trigger Pull
+            recoilPosZ = 0.085;
+            recoilRotX = 0.26;
+            slidePosZ = 0.068;
+            triggerRotX = 0.65;
+
+            // Muzzle Flash
+            muzzleFlash.visible = true;
+            muzzleFlash.rotation.z = Math.random() * Math.PI * 2;
+            muzzleFlash.scale.setScalar(0.85 + Math.random() * 0.45);
+            muzzleLight.intensity = 4.5;
+            flashTimer = 0.045;
+
+            // Keluarkan selongsong & asap laras + asap di titik target
+            ejectShell();
+            spawnBarrelSmoke();
+            spawnTargetImpactEffect();
+        }
+
+        function reloadWeapon() {
+            if (isReloading || currentAmmo === maxAmmo) return;
+            isReloading = true;
+            reloadProgress = 0;
+            playReloadSound();
+            showStatus("RELOADING...", 1300);
+        }
+
+        function updateAmmoHUD() {
+            const display = document.getElementById('ammo-display');
+            display.innerHTML = `${currentAmmo} <span>/ ${maxAmmo}</span>`;
+            display.style.borderLeftColor = currentAmmo <= 4 ? '#ef4444' : '#f59e0b';
+        }
+
+        function showStatus(text, duration) {
+            const el = document.getElementById('status-msg');
+            el.innerText = text;
+            el.style.opacity = 1;
+            setTimeout(() => { el.style.opacity = 0; }, duration);
+        }
+
+        // --- 9. LOOP ANIMASI ---
+        const clock = new THREE.Clock();
+
+        function animate() {
+            requestAnimationFrame(animate);
+            const delta = clock.getDelta();
+            const elapsed = clock.getElapsedTime();
+
+            // Pemulihan Recoil, Slide & Pelatuk
+            recoilPosZ = THREE.MathUtils.lerp(recoilPosZ, 0, delta * 15);
+            recoilRotX = THREE.MathUtils.lerp(recoilRotX, 0, delta * 15);
+            slidePosZ = THREE.MathUtils.lerp(slidePosZ, 0, delta * 24);
+            triggerRotX = THREE.MathUtils.lerp(triggerRotX, 0.3, delta * 20);
+
+            slideGroup.position.z = -0.045 + slidePosZ;
+            triggerMesh.rotation.x = triggerRotX;
+
+            // Muzzle Flash Timer
+            if (flashTimer > 0) {
+                flashTimer -= delta;
+                if (flashTimer <= 0) {
+                    muzzleFlash.visible = false;
+                    muzzleLight.intensity = 0;
+                }
+            }
+
+            // Fisika Selongsong Peluru Terbang
+            if (shellVel && shellMesh.visible) {
+                shellMesh.position.x += shellVel.x;
+                shellMesh.position.y += shellVel.y;
+                shellMesh.position.z += shellVel.z;
+                shellMesh.rotation.x += 0.35;
+                shellMesh.rotation.z += 0.25;
+                shellVel.y -= 0.0035; // Gravitasi
+                shellVel.life -= delta;
+                if (shellVel.life <= 0) shellMesh.visible = false;
+            }
+
+            // Animasi Reload
+            let reloadRotZ = 0, reloadRotX = 0;
+            if (isReloading) {
+                reloadProgress += delta / 1.3;
+                if (reloadProgress < 0.5) {
+                    const t = reloadProgress * 2;
+                    reloadRotZ = Math.sin(t * Math.PI * 0.5) * 0.65;
+                    reloadRotX = Math.sin(t * Math.PI * 0.5) * 0.35;
+                    magazineMesh.position.y = -0.064 - (t * 0.19);
+                } else if (reloadProgress < 1.0) {
+                    const t = (reloadProgress - 0.5) * 2;
+                    reloadRotZ = Math.cos(t * Math.PI * 0.5) * 0.65;
+                    reloadRotX = Math.cos(t * Math.PI * 0.5) * 0.35;
+                    magazineMesh.position.y = -0.254 + (t * 0.19);
+                } else {
+                    isReloading = false;
+                    magazineMesh.position.y = -0.064;
+                    currentAmmo = maxAmmo;
+                    updateAmmoHUD();
+                }
+            }
+
+            // Idle Sway & Gyroscope
+            const idleX = Math.sin(elapsed * 2) * 0.0035;
+            const idleY = Math.cos(elapsed * 1.5) * 0.0035;
+            swayX = THREE.MathUtils.lerp(swayX, 0, delta * 5);
+            swayY = THREE.MathUtils.lerp(swayY, 0, delta * 5);
+
+            gunGroup.position.set(idleX + swayX * 0.2, idleY + swayY * 0.2, recoilPosZ);
+            gunGroup.rotation.set(recoilRotX + reloadRotX + swayY, -swayX, reloadRotZ);
+
+            // Update Partikel Asap Laras
+            updateParticleList(smokeParticles, delta, 0.45);
+
+            // Update Partikel Asap di Titik Target
+            updateParticleList(impactParticles, delta, 0.6);
+
+            renderer.render(scene, camera);
+        }
+
+        function updateParticleList(list, delta, maxOpacity) {
+            for (let i = list.length - 1; i >= 0; i--) {
+                const p = list[i];
+                p.position.x += p.userData.velX;
+                p.position.y += p.userData.velY;
+                p.position.z += p.userData.velZ;
+                p.scale.addScalar(delta * p.userData.grow);
+                p.userData.life -= delta;
+                p.material.opacity = Math.max(0, p.userData.life * maxOpacity);
+
+                if (p.userData.life <= 0) {
+                    scene.remove(p);
+                    list.splice(i, 1);
+                }
+            }
+        }
+
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        // --- 10. EVENT LISTENERS ---
+        document.getElementById('btn-start').addEventListener('click', async () => {
+            await enterLandscapeFullscreen();
+            document.getElementById('start-screen').style.display = 'none';
+            initAudio();
+            initGyroscope();
+            await initCamera();
+            initThreeJS();
+            animate();
+        });
+
+        document.getElementById('btn-fire').addEventListener('pointerdown', (e) => {
+            e.preventDefault();
+            fireWeapon();
+        });
+
+        document.getElementById('btn-reload').addEventListener('pointerdown', (e) => {
+            e.preventDefault();
+            reloadWeapon();
+        });
+    </script>
+</body>
+</html>
