@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Light Wars AR: M-18 Multiplayer</title>
+  <title>Light Wars AR: M-18 GPS Multiplayer</title>
   <style>
     * {
       box-sizing: border-box;
@@ -96,11 +96,11 @@
     .target-label {
       font-size: 11px;
       font-weight: 800;
-      letter-spacing: 1px;
-      background: rgba(0, 0, 0, 0.75);
+      letter-spacing: 0.8px;
+      background: rgba(0, 0, 0, 0.78);
       padding: 2px 8px;
       border-radius: 4px;
-      border: 1px solid rgba(255, 80, 100, 0.8);
+      border: 1px solid rgba(0, 229, 255, 0.85);
       margin-bottom: 4px;
       text-transform: uppercase;
       white-space: nowrap;
@@ -118,7 +118,7 @@
     .target-hp-fill {
       height: 100%;
       width: 100%;
-      background: #ff3b5c;
+      background: #00e5ff;
       transition: width 0.12s;
     }
 
@@ -126,9 +126,9 @@
       width: 72px;
       height: 72px;
       border-radius: 50%;
-      border: 2.5px solid #ff3b5c;
-      background: radial-gradient(circle, rgba(255, 59, 92, 0.45) 0%, rgba(255, 59, 92, 0.08) 70%);
-      box-shadow: 0 0 20px rgba(255, 59, 92, 0.8);
+      border: 2.5px solid #00e5ff;
+      background: radial-gradient(circle, rgba(0, 229, 255, 0.42) 0%, rgba(0, 229, 255, 0.08) 70%);
+      box-shadow: 0 0 20px rgba(0, 229, 255, 0.8);
       display: flex;
       align-items: center;
       justify-content: center;
@@ -140,8 +140,8 @@
       width: 18px;
       height: 18px;
       border-radius: 50%;
-      background: #ff4f6d;
-      box-shadow: 0 0 12px #ff4f6d;
+      background: #00e5ff;
+      box-shadow: 0 0 12px #00e5ff;
     }
 
     .target-body.charging {
@@ -162,17 +162,19 @@
       transform: translateX(-50%);
       z-index: 18;
       display: flex;
-      gap: 8px;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
       pointer-events: none;
     }
 
     .offscreen-hint {
       font-size: 10px;
       font-weight: 800;
-      background: rgba(255, 59, 92, 0.24);
-      border: 1px solid #ff3b5c;
-      color: #ffd6de;
-      padding: 2px 9px;
+      background: rgba(0, 229, 255, 0.18);
+      border: 1px solid #00e5ff;
+      color: #cffafe;
+      padding: 2px 10px;
       border-radius: 99px;
       letter-spacing: 0.5px;
       white-space: nowrap;
@@ -327,7 +329,7 @@
     }
 
     .score-box {
-      font-size: 12.5px;
+      font-size: 12px;
       font-weight: 800;
       background: rgba(0,0,0,0.48);
       padding: 4px 11px;
@@ -456,7 +458,7 @@
     }
 
     .overlay p {
-      max-width: 480px;
+      max-width: 490px;
       font-size: 12.5px;
       color: #cbd5e1;
       line-height: 1.45;
@@ -469,7 +471,7 @@
       align-items: center;
       justify-content: center;
       gap: 8px;
-      margin-bottom: 12px;
+      margin-bottom: 8px;
     }
 
     .room-input {
@@ -527,7 +529,7 @@
       gap: 4px;
     }
 
-    #soundStatus, #mpStatus {
+    #soundStatus, #mpStatus, #gpsStatus {
       font-size: 11px;
       color: #94a3b8;
     }
@@ -636,13 +638,14 @@
   <!-- Layar Awal -->
   <div class="overlay" id="startScreen">
     <h1>LIGHT WARS AR · M-18</h1>
-    <p>Pilih mode <b>Solo</b> atau <b>Multiplayer 2 Pemain</b> (pakai kode room yang sama di HP lawan). Tekan <b>CAL</b> saat berhadapan agar target sejajar.</p>
+    <p>Mode <b>GPS Multiplayer</b> mengarahkan target berdasarkan koordinat GPS (`lat`/`lon`) & arah hadap perangkat lawan.</p>
 
     <div class="mp-box">
       <input type="text" id="roomInput" class="room-input" maxlength="10" placeholder="KODE ROOM" />
-      <button class="start-btn cyan" type="button" id="joinMpBtn">MASUK MULTIPLAYER (AR)</button>
+      <button class="start-btn cyan" type="button" id="joinMpBtn">MASUK GPS MULTIPLAYER</button>
     </div>
-    <div id="mpStatus">Multiplayer: Isi kode room lalu tekan Masuk Multiplayer</div>
+    <div id="mpStatus">Multiplayer: Isi kode room lalu izinkan akses GPS & Kamera</div>
+    <div id="gpsStatus">GPS: Menunggu mulai...</div>
 
     <div class="btn-row" style="margin-top: 10px;">
       <button class="start-btn" type="button" id="startArBtn">SOLO (KAMERA AR)</button>
@@ -687,6 +690,14 @@
     let roomCode = '';
     const playerId = 'P_' + Math.random().toString(36).slice(2, 7).toUpperCase();
     let lastProcessedHitId = null;
+
+    // --- State GPS & Kompas ---
+    let myLat = null;
+    let myLon = null;
+    let myAccuracy = null;
+    let myHeading = 0; // 0 = Utara, 90 = Timur, 180 = Selatan, 270 = Barat
+    let headingOffset = 0;
+    let gpsWatchId = null;
 
     function initFirebaseIfConfigured() {
       if (db) return true;
@@ -865,13 +876,13 @@
 
     let camYaw = 0;
     let camPitch = 0;
-    let gyroBaseYaw = null;
     let gyroBasePitch = null;
     let dragOffsetYaw = 0;
     let dragOffsetPitch = 0;
     let isDragging = false;
     let lastPointerX = 0;
     let lastPointerY = 0;
+    let rawCompassHeading = 0;
 
     const callsigns = ['RAVEN', 'VIPER', 'GHOST', 'NOVA', 'PHOENIX', 'SPECTRE', 'ECHO'];
 
@@ -886,6 +897,7 @@
     const damageFlash = document.getElementById('damageFlash');
     const killFeed = document.getElementById('killFeed');
     const hudStatus = document.getElementById('hudStatus');
+    const gpsStatusEl = document.getElementById('gpsStatus');
 
     const hpFill = document.getElementById('hpFill');
     const hpText = document.getElementById('hpText');
@@ -896,6 +908,75 @@
 
     function normalizeAngle(deg) {
       return ((deg + 180) % 360 + 360) % 360 - 180;
+    }
+
+    function normalize360(deg) {
+      return ((deg % 360) + 360) % 360;
+    }
+
+    function toRad(deg) {
+      return (deg * Math.PI) / 180;
+    }
+
+    function toDeg(rad) {
+      return (rad * 180) / Math.PI;
+    }
+
+    // Hitung jarak GPS dalam meter (Haversine)
+    function calcDistanceMeters(lat1, lon1, lat2, lon2) {
+      const R = 6371000;
+      const dLat = toRad(lat2 - lat1);
+      const dLon = toRad(lon2 - lon1);
+      const a =
+        Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+        Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) *
+        Math.sin(dLon / 2) * Math.sin(dLon / 2);
+      return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
+    // Hitung arah bearing (0..360 derajat searah jarum jam dari Utara) dari titik 1 ke titik 2
+    function calcBearingDeg(lat1, lon1, lat2, lon2) {
+      const φ1 = toRad(lat1);
+      const φ2 = toRad(lat2);
+      const Δλ = toRad(lon2 - lon1);
+      const y = Math.sin(Δλ) * Math.cos(φ2);
+      const x =
+        Math.cos(φ1) * Math.sin(φ2) -
+        Math.sin(φ1) * Math.cos(φ2) * Math.cos(Δλ);
+      return normalize360(toDeg(Math.atan2(y, x)));
+    }
+
+    function startGpsTracking() {
+      if (!('geolocation' in navigator)) {
+        gpsStatusEl.textContent = 'GPS: Perangkat/browser tidak mendukung Geolocation';
+        gpsStatusEl.style.color = '#ff3b5c';
+        return;
+      }
+
+      gpsStatusEl.textContent = 'GPS: Mencari sinyal lokasi...';
+      gpsStatusEl.style.color = '#ffcf40';
+
+      gpsWatchId = navigator.geolocation.watchPosition(
+        (pos) => {
+          myLat = pos.coords.latitude;
+          myLon = pos.coords.longitude;
+          myAccuracy = Math.round(pos.coords.accuracy || 0);
+          if (typeof pos.coords.heading === 'number' && !Number.isNaN(pos.coords.heading)) {
+            rawCompassHeading = normalize360(pos.coords.heading);
+          }
+          gpsStatusEl.textContent = `GPS Aktif (±${myAccuracy}m) · ${myLat.toFixed(5)}, ${myLon.toFixed(5)}`;
+          gpsStatusEl.style.color = '#00e676';
+        },
+        (err) => {
+          gpsStatusEl.textContent = `GPS Gagal/Ditolak: ${err.message}`;
+          gpsStatusEl.style.color = '#ff3b5c';
+        },
+        {
+          enableHighAccuracy: true,
+          maximumAge: 1000,
+          timeout: 10000
+        }
+      );
     }
 
     async function tryLockLandscape() {
@@ -923,50 +1004,56 @@
       }
     }
 
-    let rawAlpha = 0;
     let rawGamma = 0;
     let rawBeta = 0;
 
     function handleOrientation(e) {
-      if (e.alpha === null) return;
-      rawAlpha = e.alpha;
+      // Arah kompas (heading)
+      if (typeof e.webkitCompassHeading === 'number' && !Number.isNaN(e.webkitCompassHeading)) {
+        rawCompassHeading = normalize360(e.webkitCompassHeading);
+      } else if (e.alpha !== null) {
+        const angle = (screen.orientation && screen.orientation.angle) || window.orientation || 0;
+        rawCompassHeading = normalize360(360 - e.alpha + angle);
+      }
+
+      myHeading = normalize360(rawCompassHeading + headingOffset);
+
+      // Kemiringan atas/bawah (pitch)
       rawBeta = e.beta ?? 0;
       rawGamma = e.gamma ?? 0;
-
       const angle = (screen.orientation && screen.orientation.angle) || window.orientation || 0;
       let pitchAxis = rawBeta;
       if (Math.abs(angle) === 90) {
         pitchAxis = angle === 90 ? -rawGamma : rawGamma;
       }
 
-      if (gyroBaseYaw === null) {
-        gyroBaseYaw = rawAlpha;
+      if (gyroBasePitch === null) {
         gyroBasePitch = pitchAxis;
       }
 
-      const deltaYaw = normalizeAngle(gyroBaseYaw - rawAlpha);
       const deltaPitch = Math.max(-35, Math.min(35, pitchAxis - gyroBasePitch));
-
-      camYaw = normalizeAngle(deltaYaw + dragOffsetYaw);
       camPitch = Math.max(-35, Math.min(35, deltaPitch + dragOffsetPitch));
+      camYaw = normalizeAngle(dragOffsetYaw);
     }
 
     function calibrateDirection() {
+      headingOffset = normalizeAngle(-rawCompassHeading);
+      myHeading = 0;
+
       const angle = (screen.orientation && screen.orientation.angle) || window.orientation || 0;
       let pitchAxis = rawBeta;
       if (Math.abs(angle) === 90) {
         pitchAxis = angle === 90 ? -rawGamma : rawGamma;
       }
-      gyroBaseYaw = rawAlpha;
       gyroBasePitch = pitchAxis;
       dragOffsetYaw = 0;
       dragOffsetPitch = 0;
       camYaw = 0;
       camPitch = 0;
-      showKillFeed('ARAH DIKALIBRASI');
+      showKillFeed('ARAH & KOMPAS DIKALIBRASI');
     }
 
-    // --- Multiplayer Firebase Realtime Database ---
+    // --- Multiplayer Firebase Realtime Database + GPS ---
     function setupMultiplayer(code) {
       if (!initFirebaseIfConfigured()) {
         document.getElementById('mpStatus').textContent =
@@ -983,8 +1070,10 @@
       myRef.set({
         name: playerId,
         hp: MAX_HP,
-        yaw: 0,
-        pitch: 0,
+        lat: myLat,
+        lon: myLon,
+        heading: myHeading,
+        pitch: camPitch,
         updatedAt: Date.now()
       });
       myRef.onDisconnect().remove();
@@ -1015,11 +1104,13 @@
         if (!gameActive || isPaused || !mpEnabled) return;
         myRef.update({
           hp,
-          yaw: Number(camYaw.toFixed(1)),
+          lat: myLat,
+          lon: myLon,
+          heading: Number(myHeading.toFixed(1)),
           pitch: Number(camPitch.toFixed(1)),
           updatedAt: Date.now()
         }).catch(() => {});
-      }, 100);
+      }, 250);
 
       return true;
     }
@@ -1029,9 +1120,9 @@
       const el = document.createElement('div');
       el.className = 'ar-target';
       el.innerHTML = `
-        <div class="target-label">PLAYER · ${data?.name || peerId}</div>
+        <div class="target-label">GPS · ${data?.name || peerId}</div>
         <div class="target-hp-wrap"><div class="target-hp-fill"></div></div>
-        <div class="target-body" style="border-color:#00e5ff; box-shadow:0 0 20px rgba(0,229,255,0.8);"></div>
+        <div class="target-body"></div>
       `;
       arena.appendChild(el);
 
@@ -1040,8 +1131,10 @@
         name: data?.name || peerId,
         hp: data?.hp ?? MAX_HP,
         maxHp: MAX_HP,
-        yaw: 0,
-        pitch: 0,
+        lat: data?.lat ?? null,
+        lon: data?.lon ?? null,
+        distance: null,
+        bearing: null,
         lastSeen: Date.now()
       };
       updateRemoteHpBar(remotePlayers[peerId]);
@@ -1055,9 +1148,10 @@
       }
       const rp = remotePlayers[peerId];
       rp.hp = data.hp ?? rp.hp;
-      // Pemetaan stabil saat berhadapan langsung agar target lawan tetap berada di area pandang depan
-      rp.yaw = normalizeAngle(-(data.yaw ?? 0) * 0.5);
-      rp.pitch = -(data.pitch ?? 0) * 0.5;
+      if (typeof data.lat === 'number' && typeof data.lon === 'number') {
+        rp.lat = data.lat;
+        rp.lon = data.lon;
+      }
       rp.lastSeen = Date.now();
       updateRemoteHpBar(rp);
     }
@@ -1065,6 +1159,11 @@
     function updateRemoteHpBar(rp) {
       const fill = rp.el.querySelector('.target-hp-fill');
       if (fill) fill.style.width = `${Math.max(0, (rp.hp / rp.maxHp) * 100)}%`;
+      const label = rp.el.querySelector('.target-label');
+      if (label) {
+        const distTxt = typeof rp.distance === 'number' ? ` · ${Math.round(rp.distance)}m` : ' · NO GPS';
+        label.textContent = `${rp.name}${distTxt}`;
+      }
     }
 
     function removeRemoteTarget(peerId) {
@@ -1096,6 +1195,7 @@
           document.getElementById('mpStatus').style.color = '#ff3b5c';
           return;
         }
+        startGpsTracking();
         const ok = setupMultiplayer(code);
         if (!ok) return;
       }
@@ -1134,7 +1234,7 @@
           if (!isPaused && gameActive && targets.length < 4) spawnTarget();
         }, 2400);
       } else {
-        showKillFeed(`ROOM ${roomCode} AKTIF · TEKAN CAL`);
+        showKillFeed(`GPS ROOM ${roomCode} AKTIF`);
       }
 
       clockTimer = setInterval(() => {
@@ -1182,8 +1282,8 @@
       const dt = Math.min(0.1, (now - lastTime) / 1000);
       lastTime = now;
 
-      const fovX = isAiming ? 38 : 62;
-      const fovY = isAiming ? 24 : 36;
+      const fovX = isAiming ? 42 : 70;
+      const fovY = isAiming ? 28 : 42;
 
       if (!isPaused && gameActive) {
         let hints = [];
@@ -1225,32 +1325,45 @@
           }
         });
 
-        // Target Pemain Lain (mode Multiplayer - FOV lebih lebar & stabil untuk jarak dekat)
-        const mpFovX = isAiming ? 58 : 105;
-        const mpFovY = isAiming ? 42 : 68;
-
+        // Target Pemain Lain berdasarkan Koordinat GPS + Bearing vs Arah Hadap
         Object.values(remotePlayers).forEach((rp) => {
-          const relYaw = normalizeAngle(rp.yaw - camYaw * 0.45);
-          const relPitch = rp.pitch - camPitch * 0.45;
+          if (rp.hp <= 0) {
+            rp.el.style.display = 'none';
+            return;
+          }
 
-          const screenX = 50 + (relYaw / (mpFovX / 2)) * 40;
-          const screenY = 50 - (relPitch / (mpFovY / 2)) * 36;
+          if (
+            typeof myLat === 'number' && typeof myLon === 'number' &&
+            typeof rp.lat === 'number' && typeof rp.lon === 'number'
+          ) {
+            rp.distance = calcDistanceMeters(myLat, myLon, rp.lat, rp.lon);
+            rp.bearing = calcBearingDeg(myLat, myLon, rp.lat, rp.lon);
+            updateRemoteHpBar(rp);
 
-          const visibleOnScreen =
-            rp.hp > 0 &&
-            screenX >= 8 && screenX <= 92 &&
-            screenY >= 14 && screenY <= 82;
+            const effectiveHeading = normalize360(myHeading + camYaw);
+            const relYaw = normalizeAngle(rp.bearing - effectiveHeading);
+            const relPitch = -camPitch;
 
-          if (visibleOnScreen) {
-            rp.el.style.display = 'flex';
-            rp.el.style.left = `${screenX}%`;
-            rp.el.style.top = `${screenY}%`;
+            const screenX = 50 + (relYaw / (fovX / 2)) * 42;
+            const screenY = 50 - (relPitch / (fovY / 2)) * 35;
+
+            const visibleOnScreen =
+              Math.abs(relYaw) <= fovX / 2 &&
+              screenX >= 8 && screenX <= 92 &&
+              screenY >= 14 && screenY <= 82;
+
+            if (visibleOnScreen) {
+              rp.el.style.display = 'flex';
+              rp.el.style.left = `${screenX}%`;
+              rp.el.style.top = `${screenY}%`;
+            } else {
+              rp.el.style.display = 'none';
+              const dir = relYaw < 0 ? '◀ KIRI' : 'KANAN ▶';
+              hints.push(`${rp.name} (${Math.round(rp.distance)}m) ${dir}`);
+            }
           } else {
             rp.el.style.display = 'none';
-            if (rp.hp > 0) {
-              const dir = screenX < 50 ? '◀ KIRI' : 'KANAN ▶';
-              hints.push(`${rp.name} ${dir}`);
-            }
+            hints.push(`${rp.name} · MENUNGGU GPS`);
           }
         });
 
@@ -1301,7 +1414,7 @@
       const hitRadius = isAiming ? 72 : 58;
       let hitDone = false;
 
-      // Cek hit pada pemain lain (Multiplayer)
+      // Cek hit pada pemain lain (GPS Multiplayer)
       for (const [peerId, rp] of Object.entries(remotePlayers)) {
         if (rp.el.style.display === 'none' || rp.hp <= 0) continue;
         const rect = rp.el.querySelector('.target-body').getBoundingClientRect();
@@ -1401,7 +1514,7 @@
       }
       scoreText.textContent = score;
       hudStatus.innerHTML = mpEnabled
-        ? `ROOM ${roomCode} · SKOR: <span id="scoreText">${score}</span>`
+        ? `GPS ${roomCode} · SKOR: <span id="scoreText">${score}</span>`
         : `SOLO · SKOR: <span id="scoreText">${score}</span>`;
     }
 
@@ -1410,6 +1523,9 @@
       clearInterval(spawnTimer);
       clearInterval(clockTimer);
       clearInterval(syncTimer);
+      if (gpsWatchId !== null && navigator.geolocation) {
+        navigator.geolocation.clearWatch(gpsWatchId);
+      }
       cancelAnimationFrame(loopId);
       if (mpEnabled && db && roomCode) {
         db.ref(`rooms/${roomCode}/players/${playerId}`).remove().catch(() => {});
@@ -1437,7 +1553,7 @@
       const sens = isAiming ? 0.08 : 0.14;
       dragOffsetYaw = normalizeAngle(dragOffsetYaw - dx * sens);
       dragOffsetPitch = Math.max(-35, Math.min(35, dragOffsetPitch + dy * sens));
-      camYaw = normalizeAngle(camYaw - dx * sens);
+      camYaw = normalizeAngle(dragOffsetYaw);
       camPitch = Math.max(-35, Math.min(35, camPitch + dy * sens));
     });
 
@@ -1478,8 +1594,8 @@
       if (e.code === 'Space' || e.key.toLowerCase() === 'f') fireWeapon();
       if (e.key.toLowerCase() === 'r') reloadWeapon();
       if (e.key === 'Shift') toggleAim();
-      if (e.key === 'ArrowLeft') { camYaw = normalizeAngle(camYaw - 4); }
-      if (e.key === 'ArrowRight') { camYaw = normalizeAngle(camYaw + 4); }
+      if (e.key === 'ArrowLeft') { dragOffsetYaw = normalizeAngle(dragOffsetYaw - 4); }
+      if (e.key === 'ArrowRight') { dragOffsetYaw = normalizeAngle(dragOffsetYaw + 4); }
       if (e.key === 'ArrowUp') { camPitch = Math.min(35, camPitch + 3); }
       if (e.key === 'ArrowDown') { camPitch = Math.max(-35, camPitch - 3); }
     });
