@@ -636,7 +636,7 @@
   <!-- Layar Awal -->
   <div class="overlay" id="startScreen">
     <h1>LIGHT WARS AR · M-18</h1>
-    <p>Pilih mode <b>Solo</b> atau <b>Multiplayer 2 Pemain</b> (pakai kode room yang sama di HP lawan).</p>
+    <p>Pilih mode <b>Solo</b> atau <b>Multiplayer 2 Pemain</b> (pakai kode room yang sama di HP lawan). Tekan <b>CAL</b> saat berhadapan agar target sejajar.</p>
 
     <div class="mp-box">
       <input type="text" id="roomInput" class="room-input" maxlength="10" placeholder="KODE ROOM" />
@@ -671,17 +671,16 @@
     <p>Game ini dirancang khusus untuk tampilan mendatar (landscape). Putar HP kamu agar bisa bermain dengan nyaman.</p>
   </div>
 
-  <!-- Firebase Realtime Database (Compat SDK - Ringan & Praktis untuk Single-File) -->
+  <!-- Firebase Realtime Database (Compat SDK) -->
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
 
   <script>
-    // --- Konfigurasi Firebase (Isi apiKey & databaseURL milikmu) ---
+    // --- Konfigurasi Firebase ---
     const firebaseConfig = {
-  apiKey: "AIzaSyAytD6B8A2RD4IYNif58tRa1DZV14ATXQc",
-  databaseURL: "https://light-wars-ar-a4d5e-default-rtdb.asia-southeast1.firebasedatabase.app"
-};
-
+      apiKey: "AIzaSyAytD6B8A2RD4IYNif58tRa1DZV14ATXQc",
+      databaseURL: "https://light-wars-ar-a4d5e-default-rtdb.asia-southeast1.firebasedatabase.app"
+    };
 
     let db = null;
     let mpEnabled = false;
@@ -858,7 +857,7 @@
     let isPaused = false;
     let gameActive = false;
     let targets = [];
-    let remotePlayers = {}; // { peerId: { el, name, hp, maxHp, yaw, pitch, lastSeen } }
+    let remotePlayers = {};
     let spawnTimer = null;
     let clockTimer = null;
     let syncTimer = null;
@@ -990,7 +989,6 @@
       });
       myRef.onDisconnect().remove();
 
-      // Pantau pemain lain di room yang sama
       roomRef.child('players').on('child_added', (snap) => {
         if (snap.key === playerId) return;
         createRemoteTarget(snap.key, snap.val());
@@ -1005,7 +1003,6 @@
         removeRemoteTarget(snap.key);
       });
 
-      // Pantau serangan yang ditujukan ke perangkat ini
       roomRef.child('hits').on('child_added', (snap) => {
         const hit = snap.val();
         if (!hit || hit.targetId !== playerId || hit.id === lastProcessedHitId) return;
@@ -1014,7 +1011,6 @@
         snap.ref.remove();
       });
 
-      // Kirim update sudut pandang & HP secara ringan tiap 100ms
       syncTimer = setInterval(() => {
         if (!gameActive || isPaused || !mpEnabled) return;
         myRef.update({
@@ -1044,8 +1040,8 @@
         name: data?.name || peerId,
         hp: data?.hp ?? MAX_HP,
         maxHp: MAX_HP,
-        yaw: data?.yaw ?? 0,
-        pitch: data?.pitch ?? 0,
+        yaw: 0,
+        pitch: 0,
         lastSeen: Date.now()
       };
       updateRemoteHpBar(remotePlayers[peerId]);
@@ -1059,9 +1055,9 @@
       }
       const rp = remotePlayers[peerId];
       rp.hp = data.hp ?? rp.hp;
-      // Posisikan lawan di sudut pandang yang berlawanan/sekitar arena agar bisa saling bidik
-      rp.yaw = normalizeAngle((data.yaw ?? 0) + 180);
-      rp.pitch = data.pitch ?? 0;
+      // Pemetaan stabil saat berhadapan langsung agar target lawan tetap berada di area pandang depan
+      rp.yaw = normalizeAngle(-(data.yaw ?? 0) * 0.5);
+      rp.pitch = -(data.pitch ?? 0) * 0.5;
       rp.lastSeen = Date.now();
       updateRemoteHpBar(rp);
     }
@@ -1138,7 +1134,7 @@
           if (!isPaused && gameActive && targets.length < 4) spawnTarget();
         }, 2400);
       } else {
-        showKillFeed(`ROOM ${roomCode} AKTIF`);
+        showKillFeed(`ROOM ${roomCode} AKTIF · TEKAN CAL`);
       }
 
       clockTimer = setInterval(() => {
@@ -1229,16 +1225,21 @@
           }
         });
 
-        // Target Pemain Lain (mode Multiplayer)
+        // Target Pemain Lain (mode Multiplayer - FOV lebih lebar & stabil untuk jarak dekat)
+        const mpFovX = isAiming ? 58 : 105;
+        const mpFovY = isAiming ? 42 : 68;
+
         Object.values(remotePlayers).forEach((rp) => {
-          const relYaw = normalizeAngle(rp.yaw - camYaw);
-          const relPitch = rp.pitch - camPitch;
+          const relYaw = normalizeAngle(rp.yaw - camYaw * 0.45);
+          const relPitch = rp.pitch - camPitch * 0.45;
 
-          const screenX = 50 + (relYaw / (fovX / 2)) * 45;
-          const screenY = 50 - (relPitch / (fovY / 2)) * 42;
+          const screenX = 50 + (relYaw / (mpFovX / 2)) * 40;
+          const screenY = 50 - (relPitch / (mpFovY / 2)) * 36;
 
-          const inFront = Math.abs(relYaw) < 88;
-          const visibleOnScreen = inFront && rp.hp > 0 && screenX >= -8 && screenX <= 108 && screenY >= 8 && screenY <= 88;
+          const visibleOnScreen =
+            rp.hp > 0 &&
+            screenX >= 8 && screenX <= 92 &&
+            screenY >= 14 && screenY <= 82;
 
           if (visibleOnScreen) {
             rp.el.style.display = 'flex';
@@ -1246,8 +1247,8 @@
             rp.el.style.top = `${screenY}%`;
           } else {
             rp.el.style.display = 'none';
-            if (inFront && rp.hp > 0) {
-              const dir = relYaw < 0 ? '◀ KIRI' : 'KANAN ▶';
+            if (rp.hp > 0) {
+              const dir = screenX < 50 ? '◀ KIRI' : 'KANAN ▶';
               hints.push(`${rp.name} ${dir}`);
             }
           }
@@ -1297,7 +1298,7 @@
       tracerBeam.style.opacity = '1';
       setTimeout(() => { tracerBeam.style.opacity = '0'; }, 45);
 
-      const hitRadius = isAiming ? 66 : 52;
+      const hitRadius = isAiming ? 72 : 58;
       let hitDone = false;
 
       // Cek hit pada pemain lain (Multiplayer)
